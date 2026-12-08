@@ -389,7 +389,9 @@ function resetLocalPlayer() {
   player.stamina = 100;
   player.exhausted = false;
   player.bloodIntensity = 0;
-  player.hitShake = 0;
+  player.dashCooldown = 0;
+  player.blackoutCooldown = 10.0; // 10s initial delay before first Blackout
+  player.strikeCooldown = 0;
   player.stillTimer = 0;
   bloodOverlay.style.opacity = '0';
   heatOverlay.style.opacity = '0';
@@ -945,6 +947,14 @@ function stepPhysics(dt, now) {
   player.blackoutCooldown = Math.max(0, player.blackoutCooldown - dt);
   player.strikeCooldown = Math.max(0, player.strikeCooldown - dt);
 
+  if (mobQBtn && myRole === 'shadow') {
+    const qTxt = mobQBtn.querySelector('.ff-txt');
+    if (qTxt) {
+      qTxt.textContent = player.blackoutCooldown > 0 ? `${Math.ceil(player.blackoutCooldown)}s` : 'DARK';
+    }
+    mobQBtn.style.opacity = player.blackoutCooldown > 0 ? '0.45' : '1';
+  }
+
   // Shadow anti-camping pulse
   if (isShadow) {
     if (speed < 0.6) {
@@ -1187,12 +1197,16 @@ if (mobSkillBtn) {
 if (mobQBtn) {
   mobQBtn.addEventListener('touchstart', (e) => {
     e.preventDefault();
-    if (myRole === 'shadow' && player.blackoutCooldown <= 0) {
-      player.blackoutCooldown = 12.0;
-      if (ws && ws.readyState === 1) {
-        ws.send(JSON.stringify({ type: 'ability', name: 'blackout', x: player.pos.x, y: player.pos.y, z: player.pos.z }));
+    if (myRole === 'shadow') {
+      if (player.blackoutCooldown <= 0) {
+        player.blackoutCooldown = 25.0;
+        if (ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: 'ability', name: 'blackout', x: player.pos.x, y: player.pos.y, z: player.pos.z }));
+        }
+        showNarration('BLACKOUT TRIGGERED!', 2000);
+      } else {
+        showNarration(`Blackout ready in ${Math.ceil(player.blackoutCooldown)}s`, 1200);
       }
-      showNarration('BLACKOUT TRIGGERED!', 2000);
     }
   }, { passive: false });
 }
@@ -1248,12 +1262,16 @@ window.addEventListener('keydown', (e) => {
     }
   }
 
-  if (e.code === 'KeyQ' && myRole === 'shadow' && player.blackoutCooldown <= 0) {
-    player.blackoutCooldown = 12.0;
-    if (ws && ws.readyState === 1) {
-      ws.send(JSON.stringify({ type: 'ability', name: 'blackout', x: player.pos.x, y: player.pos.y, z: player.pos.z }));
+  if (e.code === 'KeyQ' && myRole === 'shadow') {
+    if (player.blackoutCooldown <= 0) {
+      player.blackoutCooldown = 25.0;
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'ability', name: 'blackout', x: player.pos.x, y: player.pos.y, z: player.pos.z }));
+      }
+      showNarration('BLACKOUT TRIGGERED!', 2000);
+    } else {
+      showNarration(`Blackout ready in ${Math.ceil(player.blackoutCooldown)}s`, 1200);
     }
-    showNarration('BLACKOUT TRIGGERED!', 2000);
   }
 });
 
