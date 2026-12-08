@@ -1,0 +1,16 @@
+{
+    "name":  "shadowash",
+    "version":  "1.0.0",
+    "description":  "",
+    "main":  "index.js",
+    "scripts":  {
+                    "start":  "node server.js"
+                },
+    "keywords":  [
+
+                 ],
+    "type":  "commonjs",
+    "dependencies":  {
+                         "ws":  "^8.23.1"
+                     }
+}

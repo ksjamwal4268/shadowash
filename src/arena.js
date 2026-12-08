@@ -1,0 +1,440 @@
+import * as THREE from 'three';
+import { ProcTree } from './proctree.js';
+import {
+  createBarkTextures,
+  createGroundTextures,
+  createStoneTexture,
+  createWoodPlankTextures,
+} from './textures.js';
+
+export function getArenaHeight(x, z) {
+  const wave = Math.sin(x * 0.06) * 0.42 + Math.cos(z * 0.06) * 0.42 + Math.sin((x + z) * 0.11) * 0.16;
+  // Carve a natural winding River & Lake channel on the West side (x ≈ -28)
+  const riverCenter = -28 + Math.sin(z * 0.07) * 5.0;
+  const riverDist = Math.abs(x - riverCenter);
+  const lakeFactor = Math.exp(-((z * z) / 260)); // widens into a lake near z = 0
+  const channelWidth = 5.5 + lakeFactor * 7.5;
+  let riverDip = 0;
+  if (riverDist < channelWidth) {
+    const t = 1 - riverDist / channelWidth;
+    riverDip = -1.15 * t * t;
+  }
+  // Natural perimeter ridge beyond ±58m
+  const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - 58);
+  return wave + riverDip + Math.min(6.0, edge * edge * 0.06);
+}
+
+function createOrganicRockGeo(radius = 0.65) {
+  const geo = new THREE.IcosahedronGeometry(radius, 1);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const n = 1.0 + Math.sin(x * 1.6 + z * 1.3) * 0.1 + Math.cos(y * 1.8) * 0.08;
+    pos.setXYZ(i, x * n * 1.15, y * n * 0.58, z * n);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createMistShaderMat() {
+  const mistUniforms = { uTime: { value: 0 } };
+  const mistMat = new THREE.ShaderMaterial({
+    uniforms: mistUniforms,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        vec2 centered = vUv - 0.5;
+        float dist = length(centered) * 2.0;
+        float radial = smoothstep(1.0, 0.05, dist);
+        float wisp = 0.55 + 0.45 * sin(vUv.x * 7.0 + uTime * 0.45) * cos(vUv.y * 5.0 - uTime * 0.3);
+        float alpha = radial * wisp * 0.08;
+        gl_FragColor = vec4(0.16, 0.19, 0.23, alpha);
+      }
+    `,
+  });
+  return { mistUniforms, mistMat };
+}
+
+export function buildCombinedArena(scene) {
+  const arenaGroup = new THREE.Group();
+  scene.add(arenaGroup);
+
+  const barkMaps = createBarkTextures();
+  const groundMaps = createGroundTextures();
+  groundMaps.map.repeat.set(24, 24);
+  groundMaps.normalMap.repeat.set(24, 24);
+  const stoneTex = createStoneTexture();
+  stoneTex.repeat.set(8, 8);
+  const woodMaps = createWoodPlankTextures();
+
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: groundMaps.map,
+    normalMap: groundMaps.normalMap,
+    normalScale: new THREE.Vector2(1.2, 1.2),
+    color: 0x5c6066,
+    roughness: 0.9,
+  });
+  const barkMat = new THREE.MeshStandardMaterial({
+    map: barkMaps.map,
+    normalMap: barkMaps.normalMap,
+    normalScale: new THREE.Vector2(1.3, 1.3),
+    color: 0x767676,
+    roughness: 0.88,
+  });
+  const shinyBarkMat = new THREE.MeshStandardMaterial({
+    map: barkMaps.map,
+    normalMap: barkMaps.normalMap,
+    color: 0xe0e0e0,
+    roughness: 0.28,
+    metalness: 0.16,
+  });
+  const twigMat = new THREE.MeshStandardMaterial({
+    color: 0x2c2f33,
+    roughness: 0.9,
+    side: THREE.DoubleSide,
+  });
+  const rockMat = new THREE.MeshStandardMaterial({
+    map: stoneTex,
+    color: 0x585c62,
+    roughness: 0.82,
+  });
+  const woodMat = new THREE.MeshStandardMaterial({
+    map: woodMaps.map,
+    normalMap: woodMaps.normalMap,
+    color: 0x6b645c,
+    roughness: 0.88,
+  });
+
+  // 1. Large 140x140 Combined World Floor
+  const floorGeo = new THREE.PlaneGeometry(144, 144, 52, 52);
+  floorGeo.rotateX(-Math.PI / 2);
+  const fp = floorGeo.attributes.position;
+  for (let i = 0; i < fp.count; i++) {
+    fp.setY(i, getArenaHeight(fp.getX(i), fp.getZ(i)));
+  }
+  floorGeo.computeVertexNormals();
+  arenaGroup.add(new THREE.Mesh(floorGeo, groundMat));
+
+  const trunkColliders = [];
+  const logColliders = [];
+
+  // 2. Dense Forest Trees (90 proctree.js branched trees across the 140x140 map)
+  const darkTrees = [];
+  const shinyTrees = [];
+  for (let i = 0; i < 92; i++) {
+    const angle = i * 2.39996; // golden-angle natural distribution
+    const radius = 10 + Math.sqrt(i / 92) * 52;
+    const tx = Math.cos(angle) * radius;
+    const tz = Math.sin(angle) * radius;
+    // Keep beacon clearings & spawn lanes open
+    if (Math.hypot(tx, tz + 42) < 6.5 || Math.hypot(tx + 42, tz) < 8.5 || Math.hypot(tx - 42, tz) < 8.5 || Math.hypot(tx, tz - 44) < 6) {
+      continue;
+    }
+    const ty = getArenaHeight(tx, tz);
+    const s = 0.85 + (i % 5) * 0.16;
+    const entry = { x: tx, y: ty, z: tz, s, leanX: ((i % 5) - 2) * 0.025, leanZ: ((i % 3) - 1) * 0.035 };
+    if (i % 4 === 1) shinyTrees.push(entry);
+    else darkTrees.push(entry);
+    trunkColliders.push({ x: tx, z: tz, radius: 0.4 * s, topY: ty + 8 });
+  }
+
+  const buildTreeInst = (list, mat, seed) => {
+    if (list.length === 0) return;
+    const t = new ProcTree({ seed, segments: 6, levels: 3, trunkLength: 2.3, maxRadius: 0.14 });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(ProcTree.flattenArray(t.verts), 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(ProcTree.flattenArray(t.UV), 2));
+    g.setIndex(ProcTree.flattenArray(t.faces));
+    g.computeVertexNormals();
+    const inst = new THREE.InstancedMesh(g, mat, list.length);
+    const d = new THREE.Object3D();
+    list.forEach((tp, idx) => {
+      d.position.set(tp.x, tp.y - 0.18, tp.z);
+      d.rotation.set(tp.leanX, idx * 1.4, tp.leanZ);
+      d.scale.setScalar(tp.s * 1.2);
+      d.updateMatrix();
+      inst.setMatrixAt(idx, d.matrix);
+    });
+    arenaGroup.add(inst);
+  };
+  buildTreeInst(darkTrees, barkMat, 262);
+  buildTreeInst(shinyTrees, shinyBarkMat, 711);
+
+  // Grounded fallen logs (all resting solidly on the ground — zero floating logs!)
+  [
+    { x: -6, z: -18, rotY: 0.25 },
+    { x: 8, z: 14, rotY: -0.3 },
+    { x: -18, z: 20, rotY: 0.6 },
+    { x: 16, z: -22, rotY: -0.5 },
+  ].forEach((l) => {
+    const gy = getArenaHeight(l.x, l.z);
+    const y = gy + 0.36;
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 7.5, 8), barkMat);
+    log.rotation.z = Math.PI / 2;
+    log.rotation.y = l.rotY;
+    log.position.set(l.x, y, l.z);
+    arenaGroup.add(log);
+    logColliders.push({ minX: l.x - 3.2, maxX: l.x + 3.2, minY: y - 0.4, maxY: y + 0.4, minZ: l.z - 1.2, maxZ: l.z + 1.2 });
+  });
+
+  // 3. WEST WING: Winding River, Moonlit Lake, Wooden Bridge & Walkable Rock Cave!
+  const waterLevel = -0.22;
+  const riverWaterMat = new THREE.MeshStandardMaterial({
+    color: 0x0b1016,
+    roughness: 0.05,
+    metalness: 0.86,
+    transparent: true,
+    opacity: 0.9,
+  });
+  const waterSheet = new THREE.Mesh(new THREE.PlaneGeometry(34, 134), riverWaterMat);
+  waterSheet.rotation.x = -Math.PI / 2;
+  waterSheet.position.set(-28, waterLevel, 0);
+  arenaGroup.add(waterSheet);
+
+  // Wooden Bridge crossing the River/Lake at z = 0
+  const bridgeY = 0.42;
+  const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(16.0, 0.25, 3.4), woodMat);
+  bridgeDeck.position.set(-28, bridgeY, 0);
+  arenaGroup.add(bridgeDeck);
+  logColliders.push({
+    minX: -36, maxX: -20, minY: bridgeY - 0.15, maxY: bridgeY + 0.15, minZ: -1.7, maxZ: 1.7,
+  });
+  // Bridge side posts
+  [-35, -28, -21].forEach((bx) => {
+    [-1.55, 1.55].forEach((bz) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 1.4, 6), woodMat);
+      post.position.set(bx, bridgeY + 0.65, bz);
+      arenaGroup.add(post);
+    });
+  });
+
+  // Walkable Rock Cave Tunnel (West-North: x = -46, z = -18 to -38)
+  const caveX = -46;
+  const caveZ = -28;
+  const caveBaseY = getArenaHeight(caveX, caveZ);
+  const canyonRockGeo = createOrganicRockGeo(1.7);
+  // Left & Right cave rock walls + organic rock roof (open front z=-18 & back z=-38!)
+  for (let zOff = -9; zOff <= 9; zOff += 3.5) {
+    [-3.4, 3.4].forEach((xOff) => {
+      const m = new THREE.Mesh(canyonRockGeo, rockMat);
+      m.position.set(caveX + xOff, caveBaseY + 1.5, caveZ + zOff);
+      m.scale.set(1.15, 1.85, 1.45);
+      arenaGroup.add(m);
+      trunkColliders.push({ x: caveX + xOff, z: caveZ + zOff, radius: 1.45, topY: caveBaseY + 5 });
+    });
+    // Overhead jagged rock roof
+    const roofRock = new THREE.Mesh(canyonRockGeo, rockMat);
+    roofRock.position.set(caveX, caveBaseY + 4.1, caveZ + zOff);
+    roofRock.scale.set(2.4, 0.95, 1.5);
+    arenaGroup.add(roofRock);
+  }
+  // Cave stalagmites near edges
+  const stalGeo = new THREE.ConeGeometry(0.45, 2.2, 6);
+  [[-2.0, -4], [2.1, 3], [-1.9, 6]].forEach(([sx, sz]) => {
+    const st = new THREE.Mesh(stalGeo, rockMat);
+    st.position.set(caveX + sx, caveBaseY + 1.0, caveZ + sz);
+    arenaGroup.add(st);
+  });
+
+  // 4. EAST WING (+42, 0): Ruined Castle Keep & Watchtowers
+  const castleX = 42;
+  const castleZ = 0;
+  const castleY = getArenaHeight(castleX, castleZ);
+
+  // Corner watchtowers
+  const towerGeo = new THREE.CylinderGeometry(1.45, 1.65, 10.5, 8);
+  const battlementGeo = new THREE.CylinderGeometry(1.75, 1.55, 1.2, 8);
+  [
+    [-7, -7], [7, -7], [-7, 7], [7, 7],
+  ].forEach(([ox, oz]) => {
+    const tx = castleX + ox;
+    const tz = castleZ + oz;
+    const ty = getArenaHeight(tx, tz);
+    const tower = new THREE.Mesh(towerGeo, rockMat);
+    tower.position.set(tx, ty + 5.0, tz);
+    const crown = new THREE.Mesh(battlementGeo, rockMat);
+    crown.position.set(tx, ty + 10.5, tz);
+    arenaGroup.add(tower, crown);
+    trunkColliders.push({ x: tx, z: tz, radius: 1.6, topY: ty + 11 });
+  });
+
+  // Castle courtyard walls (with open gates to run through!)
+  const addWallBox = (wx, wy, wz, w, h, d, mat) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(wx, wy, wz);
+    arenaGroup.add(m);
+    logColliders.push({ minX: wx - w / 2, maxX: wx + w / 2, minY: wy - h / 2, maxY: wy + h / 2, minZ: wz - d / 2, maxZ: wz + d / 2 });
+  };
+  // North & South castle walls
+  addWallBox(castleX, castleY + 2.4, castleZ - 7, 11, 5.2, 1.0, rockMat);
+  addWallBox(castleX, castleY + 2.4, castleZ + 7, 11, 5.2, 1.0, rockMat);
+  // East back wall
+  addWallBox(castleX + 7, castleY + 2.4, castleZ, 1.0, 5.2, 11, rockMat);
+  // West gate pillars (open archway facing center)
+  addWallBox(castleX - 7, castleY + 2.4, castleZ - 4.2, 1.0, 5.2, 3.6, rockMat);
+  addWallBox(castleX - 7, castleY + 2.4, castleZ + 4.2, 1.0, 5.2, 3.6, rockMat);
+  addWallBox(castleX - 7, castleY + 4.8, castleZ, 1.1, 1.4, 5.2, rockMat);
+
+  // 4b. Small Abandoned Village Houses (walkable doorways & pitched roofs!)
+  function addSmallHouse(hx, hz, rotY = 0) {
+    const hy = getArenaHeight(hx, hz);
+    const w = 5.4;
+    const d = 5.4;
+    const h = 3.2;
+    // Back, Left, Right walls (open front doorway along +Z or -Z)
+    addWallBox(hx, hy + h / 2, hz - d / 2, w, h, 0.45, woodMat);
+    addWallBox(hx - w / 2, hy + h / 2, hz, 0.45, h, d, woodMat);
+    addWallBox(hx + w / 2, hy + h / 2, hz, 0.45, h, d, woodMat);
+    // Front doorway sides
+    addWallBox(hx - 1.75, hy + h / 2, hz + d / 2, 1.9, h, 0.45, woodMat);
+    addWallBox(hx + 1.75, hy + h / 2, hz + d / 2, 1.9, h, 0.45, woodMat);
+    // Pitched roof
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.4, 2.2, 4), rockMat);
+    roof.position.set(hx, hy + h + 1.0, hz);
+    roof.rotation.y = Math.PI / 4 + rotY;
+    arenaGroup.add(roof);
+  }
+
+  addSmallHouse(-22, -24, 0);
+  addSmallHouse(20, -28, 0);
+  addSmallHouse(-24, 24, 0);
+  addSmallHouse(22, 24, 0);
+
+  // 5. Smooth Stones, Crossed Fern Shrubs & GPU Wind Grass
+  const rockGeo = createOrganicRockGeo(0.55);
+  const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, 90);
+  const d = new THREE.Object3D();
+  for (let i = 0; i < 90; i++) {
+    const rx = Math.sin(i * 7.3) * 56;
+    const rz = Math.cos(i * 5.1) * 56;
+    d.position.set(rx, getArenaHeight(rx, rz) + 0.08, rz);
+    d.rotation.set(i, i * 2, 0);
+    d.scale.setScalar(0.4 + (i % 4) * 0.25);
+    d.updateMatrix();
+    rockInst.setMatrixAt(i, d.matrix);
+  }
+  arenaGroup.add(rockInst);
+
+  // Crossed fern shrubs
+  const frondGeo = new THREE.PlaneGeometry(1.0, 0.72, 2, 2);
+  frondGeo.translate(0, 0.36, 0);
+  const shrubCount = 220;
+  const s1 = new THREE.InstancedMesh(frondGeo, twigMat, shrubCount);
+  const s2 = new THREE.InstancedMesh(frondGeo, twigMat, shrubCount);
+  for (let i = 0; i < shrubCount; i++) {
+    const sx = (Math.random() - 0.5) * 110;
+    const sz = (Math.random() - 0.5) * 110;
+    const ry = Math.random() * Math.PI;
+    d.position.set(sx, getArenaHeight(sx, sz) - 0.02, sz);
+    d.rotation.set(0.25, ry, 0);
+    d.scale.setScalar(0.6 + Math.random() * 0.8);
+    d.updateMatrix();
+    s1.setMatrixAt(i, d.matrix);
+    d.rotation.set(0.25, ry + Math.PI / 2, 0);
+    d.updateMatrix();
+    s2.setMatrixAt(i, d.matrix);
+  }
+  arenaGroup.add(s1, s2);
+
+  // GPU Wind + Player-Parting Grass
+  const grassUniforms = { uTime: { value: 0 }, uPlayerPos: { value: new THREE.Vector3() } };
+  const grassMat = new THREE.MeshLambertMaterial({ color: 0x4b4f52, side: THREE.DoubleSide });
+  grassMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = grassUniforms.uTime;
+    shader.uniforms.uPlayerPos = grassUniforms.uPlayerPos;
+    shader.vertexShader = `uniform float uTime;\nuniform vec3 uPlayerPos;\n` + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      float hFactor = uv.y * uv.y;
+      #ifdef USE_INSTANCING
+        vec4 instWorld = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        transformed.x += sin(uTime * 2.1 + instWorld.x * 0.55 + instWorld.z * 0.42) * 0.15 * hFactor;
+        vec2 away = instWorld.xz - uPlayerPos.xz;
+        float pDist = length(away);
+        if (pDist < 1.6 && pDist > 0.001) {
+          float push = (1.0 - pDist / 1.6) * 0.55 * hFactor;
+          vec2 dir = normalize(away);
+          transformed.x += dir.x * push;
+          transformed.z += dir.y * push;
+        }
+      #endif`
+    );
+  };
+  const grassCount = 1600;
+  const bladeGeo = new THREE.PlaneGeometry(0.14, 0.68, 1, 2);
+  bladeGeo.translate(0, 0.34, 0);
+  const grassInst = new THREE.InstancedMesh(bladeGeo, grassMat, grassCount);
+  for (let i = 0; i < grassCount; i++) {
+    const gx = (Math.random() - 0.5) * 112;
+    const gz = (Math.random() - 0.5) * 112;
+    d.position.set(gx, getArenaHeight(gx, gz) - 0.02, gz);
+    d.rotation.set(0, Math.random() * Math.PI * 2, 0);
+    d.scale.setScalar(0.65 + Math.random() * 0.8);
+    d.updateMatrix();
+    grassInst.setMatrixAt(i, d.matrix);
+  }
+  arenaGroup.add(grassInst);
+
+  // Drifting Ground Mist
+  const { mistUniforms, mistMat } = createMistShaderMat();
+  const mistGeo = new THREE.PlaneGeometry(14, 5.5);
+  const mistSprites = [];
+  for (let i = 0; i < 30; i++) {
+    const sp = new THREE.Mesh(mistGeo, mistMat);
+    const mx = (Math.random() - 0.5) * 95;
+    const mz = (Math.random() - 0.5) * 95;
+    sp.position.set(mx, getArenaHeight(mx, mz) + 1.2, mz);
+    sp.rotation.y = (Math.random() - 0.5) * 0.6;
+    arenaGroup.add(sp);
+    mistSprites.push({ sprite: sp, baseX: mx, speed: 0.25, phase: i });
+  }
+
+  // 6. Three Light Beacons (North Forest, West Cave Tunnel, East Castle Courtyard)
+  const beaconCoords = [
+    [0, -42],    // North Forest Clearing
+    [-46, -28],  // Inside West Rock Cave
+    [42, 0],     // Inside East Castle Keep
+  ];
+  const beacons = beaconCoords.map(([bx, bz], idx) => {
+    const by = getArenaHeight(bx, bz);
+    const group = new THREE.Group();
+    group.position.set(bx, by, bz);
+
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.9, 0.6, 8), rockMat);
+    base.position.y = 0.3;
+    const coreMat = new THREE.MeshStandardMaterial({ color: 0x555555, emissive: 0x111111, roughness: 0.3 });
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), coreMat);
+    core.position.y = 1.3;
+    const light = new THREE.PointLight(0xffffff, 0.0, 26.0, 1.3);
+    light.position.y = 1.9;
+
+    group.add(base, core, light);
+    arenaGroup.add(group);
+    return { index: idx, pos: new THREE.Vector3(bx, by, bz), core, coreMat, light, lit: false };
+  });
+
+  return {
+    arenaGroup,
+    waterLevel,
+    trunkColliders,
+    logColliders,
+    grassUniforms,
+    mistUniforms,
+    mistSprites,
+    beacons,
+  };
+}

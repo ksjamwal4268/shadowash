@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHADOWASH // Multiplayer</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="vignette"></div>
+  <div id="blood-overlay"></div>
+  <div id="heat-overlay"></div>
+
+  <!-- Minimal Multiplayer HUD -->
+  <div id="hud" class="hidden">
+    <div id="crosshair"><div class="dot"></div></div>
+
+    <div id="level-badge">ROOM: ----- · SEEKER</div>
+    <div id="status-badge">BEACONS: 0/3 · SHADOW HP: 100% · KILLS: 0/4</div>
+
+    <div id="narration" class="hidden"></div>
+
+    <div id="health-wrap">
+      <div id="health-bar"></div>
+    </div>
+
+    <div id="stamina-wrap">
+      <div id="stamina-bar"></div>
+    </div>
+
+    <div id="controls-fade">
+      <span>[WASD] Move</span>
+      <span>[Shift] Sprint</span>
+      <span>[Space] Jump</span>
+      <span>[C] Slide</span>
+      <span id="role-hint">[F] Flashlight · [E] Light Beacon</span>
+    </div>
+  </div>
+
+  <!-- Real Game Home Screen / Pause / Match Over Overlay -->
+  <div id="overlay">
+    <div class="panel">
+      <div class="tag">ASYMMETRIC MONOCHROME MULTIPLAYER</div>
+      <h1 id="overlay-title">SHADOWASH</h1>
+      <p id="overlay-subtitle">One hunts as the Shadow. Seekers fight back with light.</p>
+
+      <!-- Step 1: Username-Only Login Screen -->
+      <div id="login-box">
+        <div class="login-label">ENTER YOUR USERNAME</div>
+        <input id="login-username" type="text" maxlength="16" placeholder="e.g. GhostRunner" autocomplete="off" />
+        <button id="login-btn" class="primary-btn">ENTER SHADOWASH</button>
+      </div>
+
+      <!-- Step 2: Multiplayer Lobby (shown after username login) -->
+      <div id="lobby-box" class="hidden">
+        <div class="signed-in-bar">
+          <span>PLAYING AS <strong id="display-username">Hunter</strong></span>
+          <button id="switch-user-btn" class="link-btn">CHANGE</button>
+        </div>
+
+        <div id="lobby-error" class="hidden"></div>
+
+        <!-- Tabs: Create Room | Join Private | Public Rooms -->
+        <div class="lobby-tabs">
+          <button class="tab-btn active" data-tab="create">CREATE ROOM</button>
+          <button class="tab-btn" data-tab="join">JOIN BY ID</button>
+          <button class="tab-btn" data-tab="public">PUBLIC ROOMS</button>
+        </div>
+
+        <!-- Tab 1: Create Room -->
+        <div id="tab-create" class="tab-pane">
+          <div class="field-row">
+            <label for="room-visibility">VISIBILITY</label>
+            <select id="room-visibility">
+              <option value="public">PUBLIC (Anyone can see &amp; join)</option>
+              <option value="private">PRIVATE (Room ID + Passcode)</option>
+            </select>
+          </div>
+          <div id="create-pass-row" class="field-row hidden">
+            <label for="create-passcode">PASSCODE</label>
+            <input id="create-passcode" type="text" maxlength="16" placeholder="e.g. 1234" />
+          </div>
+          <button id="create-btn" class="primary-btn">CREATE &amp; PLAY</button>
+        </div>
+
+        <!-- Tab 2: Join By Room ID + Passcode -->
+        <div id="tab-join" class="tab-pane hidden">
+          <div class="field-row">
+            <label for="join-code">ROOM ID</label>
+            <input id="join-code" type="text" maxlength="8" placeholder="e.g. K7M2P" />
+          </div>
+          <div class="field-row">
+            <label for="join-passcode">PASSCODE</label>
+            <input id="join-passcode" type="text" maxlength="16" placeholder="Leave blank if public" />
+          </div>
+          <button id="join-btn" class="primary-btn">JOIN ROOM</button>
+        </div>
+
+        <!-- Tab 3: Public Rooms Browser -->
+        <div id="tab-public" class="tab-pane hidden">
+          <div id="public-list">Loading public rooms...</div>
+          <button id="refresh-rooms-btn" class="secondary-btn">REFRESH ROOMS</button>
+        </div>
+      </div>
+
+      <!-- Resume / Play Again button (shown only when paused or match ends) -->
+      <button id="start-btn" class="primary-btn hidden">RESUME</button>
+
+      <div class="controls-hint">
+        <span><strong>SEEKER</strong> [F] Flashlight burns Shadow · [E] Light 3 Beacons</span>
+        <span><strong>SHADOW</strong> [E] Dash &amp; Extinguish Beacons · [Q] Blackout · [Click] 4-Hit Strike</span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/game.js"></script>
+</body>
+</html>
