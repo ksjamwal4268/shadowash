@@ -389,6 +389,7 @@ function resetLocalPlayer() {
   player.stamina = 100;
   player.exhausted = false;
   player.bloodIntensity = 0;
+  player.hitShake = 0;
   player.dashCooldown = 0;
   player.blackoutCooldown = 10.0; // 10s initial delay before first Blackout
   player.strikeCooldown = 0;
