@@ -515,8 +515,34 @@ function setupSocketHandlers() {
       overlay.classList.remove('hidden');
     } else if (msg.type === 'restart') {
       remainingSec = msg.remainingSec || 300;
+      if (Array.isArray(msg.players)) {
+        // Update local & remote roles + rebuild remote character meshes for new Shadow!
+        for (const p of msg.players) {
+          if (p.id === myId) {
+            myRole = p.role;
+          } else {
+            const oldRp = remotePlayers.get(p.id);
+            if (oldRp) {
+              scene.remove(oldRp.group);
+              if (oldRp.flashlightSpot) scene.remove(oldRp.flashlightSpot);
+              if (oldRp.flashTarget) scene.remove(oldRp.flashTarget);
+              remotePlayers.delete(p.id);
+            }
+            const newRp = createRemotePlayerMesh(p.role, p.name);
+            newRp.group.position.set(p.x, p.y, p.z);
+            newRp.targetPos.set(p.x, p.y, p.z);
+            remotePlayers.set(p.id, newRp);
+          }
+        }
+      }
       applyBeaconState(msg.beacons);
       resetLocalPlayer();
+      showNarration(
+        myRole === 'shadow'
+          ? 'NEW ROUND — YOU are the Shadow now!'
+          : 'NEW ROUND — You are a Seeker! Find the new Shadow!',
+        4000
+      );
     }
   };
 }

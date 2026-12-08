@@ -267,13 +267,39 @@ wss.on('connection', (ws) => {
       room.shadowKills = 0;
       room.roundEndAt = Date.now() + 300000;
       room.gameOver = false;
-      for (const p of room.players.values()) p.hp = 100;
+
+      // Pick a NEW Shadow on restart (prefer someone who wasn't Shadow last round)
+      const allPlayers = Array.from(room.players.values());
+      const nonShadows = allPlayers.filter((p) => p.role !== 'shadow');
+      const pool = nonShadows.length > 0 ? nonShadows : allPlayers;
+      const newShadow = pool[Math.floor(Math.random() * pool.length)];
+
+      for (const p of allPlayers) {
+        p.hp = 100;
+        p.role = newShadow && p.id === newShadow.id ? 'shadow' : 'seeker';
+        p.flashlight = p.role === 'seeker';
+        const sp = p.role === 'shadow' ? { x: 0, y: 0.2, z: -42 } : { x: 0, y: 0.2, z: 44 };
+        p.x = sp.x;
+        p.y = sp.y;
+        p.z = sp.z;
+      }
+
+      const rolesPayload = allPlayers.map((p) => ({
+        id: p.id,
+        name: p.name,
+        role: p.role,
+        x: p.x,
+        y: p.y,
+        z: p.z,
+      }));
+
       broadcast(room, {
         type: 'restart',
         beacons: room.beacons,
         shadowHp: room.shadowHp,
         shadowKills: 0,
         remainingSec: 300,
+        players: rolesPayload,
       });
     }
   });
