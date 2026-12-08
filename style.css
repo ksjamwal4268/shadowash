@@ -18,6 +18,110 @@ html, body {
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
+}
+
+/* Mobile Touch Controls */
+#mobile-controls {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  touch-action: none;
+}
+
+#touch-look-zone {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 55vw;
+  height: 100vh;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+#joy-base {
+  position: fixed;
+  bottom: 28px;
+  left: 28px;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+#joy-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.72);
+  pointer-events: none;
+}
+
+#mob-actions {
+  position: fixed;
+  bottom: 24px;
+  right: 20px;
+  display: grid;
+  grid-template-columns: repeat(2, 62px);
+  gap: 10px;
+  pointer-events: auto;
+  z-index: 16;
+}
+
+.mob-btn {
+  height: 50px;
+  border-radius: 10px;
+  background: rgba(15, 17, 22, 0.72);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  touch-action: none;
+}
+
+.mob-btn.active,
+.mob-btn.primary {
+  background: rgba(255, 255, 255, 0.85);
+  color: #050505;
+}
+
+.mob-pause-btn {
+  position: fixed;
+  top: 56px;
+  left: 24px;
+  width: 38px;
+  height: 34px;
+  border-radius: 6px;
+  background: rgba(15, 17, 22, 0.7);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  font-weight: 700;
+  pointer-events: auto;
+  z-index: 16;
+}
+
+@media (max-width: 768px) {
+  #controls-fade {
+    display: none;
+  }
+  #level-badge, #status-badge {
+    font-size: 9px;
+    padding: 4px 8px;
+    top: 10px;
+  }
+  #level-badge { left: 10px; }
+  #status-badge { right: 10px; }
+  .mob-pause-btn { top: 42px; left: 10px; }
 }
 
 .hidden {

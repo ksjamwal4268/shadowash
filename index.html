@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>SHADOWASH // Multiplayer</title>
   <link rel="stylesheet" href="style.css" />
   <script type="importmap">
@@ -43,7 +43,24 @@
       <span>[Shift] Sprint</span>
       <span>[Space] Jump</span>
       <span>[C] Slide</span>
-      <span id="role-hint">[F] Flashlight · [E] Light Beacon</span>
+      <span id="role-hint">[F] Flashlight · [Click] Light Beacon</span>
+    </div>
+
+    <!-- Mobile Touch Controls (auto-shown on touchscreens) -->
+    <div id="mobile-controls" class="hidden">
+      <button id="mob-pause" class="mob-pause-btn">II</button>
+      <div id="touch-look-zone"></div>
+      <div id="joy-base">
+        <div id="joy-knob"></div>
+      </div>
+      <div id="mob-actions">
+        <button id="mob-action" class="mob-btn primary">ACT</button>
+        <button id="mob-jump" class="mob-btn">JUMP</button>
+        <button id="mob-sprint" class="mob-btn">RUN</button>
+        <button id="mob-slide" class="mob-btn">SLIDE</button>
+        <button id="mob-skill" class="mob-btn">FLASH</button>
+        <button id="mob-q" class="mob-btn hidden">DARK</button>
+      </div>
     </div>
   </div>
 

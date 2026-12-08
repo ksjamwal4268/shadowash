@@ -41,6 +41,19 @@ const staminaWrap = document.getElementById('stamina-wrap');
 const staminaBar = document.getElementById('stamina-bar');
 const healthWrap = document.getElementById('health-wrap');
 const healthBar = document.getElementById('health-bar');
+const mobileControlsEl = document.getElementById('mobile-controls');
+const touchLookZone = document.getElementById('touch-look-zone');
+const joyBase = document.getElementById('joy-base');
+const joyKnob = document.getElementById('joy-knob');
+const mobPauseBtn = document.getElementById('mob-pause');
+const mobActionBtn = document.getElementById('mob-action');
+const mobJumpBtn = document.getElementById('mob-jump');
+const mobSprintBtn = document.getElementById('mob-sprint');
+const mobSlideBtn = document.getElementById('mob-slide');
+const mobSkillBtn = document.getElementById('mob-skill');
+const mobQBtn = document.getElementById('mob-q');
+
+const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
 // --- Renderer & Scene (Low-RAM 60 FPS) ---
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -282,6 +295,31 @@ const player = {
 let isPlaying = false;
 let narrationTimer = null;
 const keys = new Set();
+const touchState = { joyX: 0, joyY: 0, sprint: false, slide: false };
+
+function enterGamePlay() {
+  if (isTouchDevice) {
+    isPlaying = true;
+    overlay.classList.add('hidden');
+    hud.classList.remove('hidden');
+    if (mobileControlsEl) mobileControlsEl.classList.remove('hidden');
+  } else {
+    canvas.requestPointerLock();
+  }
+}
+
+function exitToPause() {
+  isPlaying = false;
+  if (mobileControlsEl) mobileControlsEl.classList.add('hidden');
+  if (!matchOver && myId) {
+    overlayTitle.textContent = 'SHADOWASH';
+    overlaySubtitle.textContent = `ROOM ID: ${currentRoom} · ${myRole.toUpperCase()} (${myName})`;
+    startBtn.textContent = 'RESUME';
+    startBtn.classList.remove('hidden');
+    lobbyBox.classList.add('hidden');
+    overlay.classList.remove('hidden');
+  }
+}
 
 function showNarration(text, duration = 3400) {
   narrationEl.textContent = text;
@@ -341,6 +379,9 @@ function resetLocalPlayer() {
     player.pos.set(0, getArenaHeight(0, -42), -42);
     player.yaw = Math.PI;
     roleHintEl.textContent = '[Click] Strike / Defuse Beacon · [E] Dash · [Q] Blackout';
+    if (mobActionBtn) mobActionBtn.textContent = 'STRIKE';
+    if (mobSkillBtn) mobSkillBtn.textContent = 'DASH';
+    if (mobQBtn) mobQBtn.classList.remove('hidden');
   } else {
     // Seekers rely on their Flashlight in the dark
     scene.fog.density = 0.046;
@@ -351,6 +392,9 @@ function resetLocalPlayer() {
     player.pos.set((Math.random() - 0.5) * 6, getArenaHeight(0, 44), 44);
     player.yaw = 0;
     roleHintEl.textContent = '[F] Flashlight · [Click] Light Beacon';
+    if (mobActionBtn) mobActionBtn.textContent = 'BEACON';
+    if (mobSkillBtn) mobSkillBtn.textContent = 'FLASH';
+    if (mobQBtn) mobQBtn.classList.add('hidden');
   }
   player.vel.set(0, 0, 0);
   updateBadges();
@@ -401,7 +445,7 @@ function setupSocketHandlers() {
 
       lobbyBox.classList.add('hidden');
       startBtn.classList.remove('hidden');
-      canvas.requestPointerLock();
+      enterGamePlay();
 
       for (const p of msg.players) {
         if (p.id !== myId && !remotePlayers.has(p.id)) {
@@ -686,19 +730,19 @@ function stepPhysics(dt, now) {
   const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
   const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
 
-  let moveX = 0;
-  let moveZ = 0;
+  let moveX = touchState.joyX;
+  let moveZ = touchState.joyY;
   if (keys.has('KeyW') || keys.has('ArrowUp')) moveZ += 1;
   if (keys.has('KeyS') || keys.has('ArrowDown')) moveZ -= 1;
   if (keys.has('KeyD') || keys.has('ArrowRight')) moveX += 1;
   if (keys.has('KeyA') || keys.has('ArrowLeft')) moveX -= 1;
 
   const wishDir = new THREE.Vector3().addScaledVector(forward, moveZ).addScaledVector(right, moveX);
-  const isMoving = wishDir.lengthSq() > 0;
+  const isMoving = wishDir.lengthSq() > 0.01;
   if (isMoving) wishDir.normalize();
 
   // Parkour Slide
-  const wantsDuck = keys.has('KeyC') || keys.has('ControlLeft');
+  const wantsDuck = keys.has('KeyC') || keys.has('ControlLeft') || touchState.slide;
   const horizSpd = Math.hypot(player.vel.x, player.vel.z);
   if (wantsDuck && !player.ducking) {
     player.ducking = true;
@@ -723,7 +767,7 @@ function stepPhysics(dt, now) {
   }
 
   // Stamina
-  const wantsSprint = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && isMoving && !player.ducking;
+  const wantsSprint = (keys.has('ShiftLeft') || keys.has('ShiftRight') || touchState.sprint) && isMoving && !player.ducking;
   if (wantsSprint && !player.exhausted) {
     player.stamina = Math.max(0, player.stamina - 26 * dt);
     if (player.stamina <= 0) player.exhausted = true;
@@ -959,43 +1003,9 @@ function stepPhysics(dt, now) {
 }
 
 // --- Input & Actions ---
-startBtn.addEventListener('click', () => {
-  sfx.init();
-  if (matchOver && ws && ws.readyState === 1) {
-    ws.send(JSON.stringify({ type: 'restart' }));
-  }
-  canvas.requestPointerLock();
-});
-
-document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement === canvas) {
-    isPlaying = true;
-    overlay.classList.add('hidden');
-    hud.classList.remove('hidden');
-  } else {
-    isPlaying = false;
-    if (!matchOver && myId) {
-      overlayTitle.textContent = 'SHADOWASH';
-      overlaySubtitle.textContent = `ROOM ID: ${currentRoom} · ${myRole.toUpperCase()} (${myName})`;
-      startBtn.textContent = 'RESUME';
-      startBtn.classList.remove('hidden');
-      lobbyBox.classList.add('hidden');
-      overlay.classList.remove('hidden');
-    }
-  }
-});
-
-document.addEventListener('mousemove', (e) => {
+function performPrimaryAction() {
   if (!isPlaying) return;
-  player.yaw -= e.movementX * 0.002;
-  player.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, player.pitch - e.movementY * 0.002));
-});
-
-window.addEventListener('mousedown', (e) => {
-  if (e.button !== 0 || !isPlaying) return;
-
   if (myRole === 'seeker') {
-    // Seeker Click to glow nearby unlit Beacon
     for (const b of arena.beacons) {
       if (!b.lit && player.pos.distanceTo(b.pos) < 3.8) {
         if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'beacon_on', index: b.index }));
@@ -1003,7 +1013,6 @@ window.addEventListener('mousedown', (e) => {
       }
     }
   } else if (myRole === 'shadow') {
-    // Shadow Click: first check if near a lit Beacon to defuse, otherwise strike Seeker!
     for (const b of arena.beacons) {
       if (b.lit && player.pos.distanceTo(b.pos) < 3.8) {
         if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'beacon_off', index: b.index }));
@@ -1021,6 +1030,155 @@ window.addEventListener('mousedown', (e) => {
       }
     }
   }
+}
+
+startBtn.addEventListener('click', () => {
+  sfx.init();
+  if (matchOver && ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ type: 'restart' }));
+  }
+  enterGamePlay();
+});
+
+document.addEventListener('pointerlockchange', () => {
+  if (isTouchDevice) return;
+  if (document.pointerLockElement === canvas) {
+    isPlaying = true;
+    overlay.classList.add('hidden');
+    hud.classList.remove('hidden');
+  } else {
+    exitToPause();
+  }
+});
+
+// Mobile Virtual Joystick & Touch Look
+if (joyBase && joyKnob) {
+  let joyTouchId = null;
+  const maxR = 38;
+  const updateJoy = (t) => {
+    const rect = joyBase.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = t.clientX - cx;
+    let dy = t.clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    touchState.joyX = dx / maxR;
+    touchState.joyY = -dy / maxR;
+  };
+  joyBase.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    joyTouchId = t.identifier;
+    updateJoy(t);
+  }, { passive: false });
+  joyBase.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyTouchId) updateJoy(t);
+    }
+  }, { passive: false });
+  const endJoy = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyTouchId) {
+        joyTouchId = null;
+        touchState.joyX = 0;
+        touchState.joyY = 0;
+        joyKnob.style.transform = 'translate(0px, 0px)';
+      }
+    }
+  };
+  joyBase.addEventListener('touchend', endJoy);
+  joyBase.addEventListener('touchcancel', endJoy);
+}
+
+if (touchLookZone) {
+  let lookId = null;
+  let lastX = 0;
+  let lastY = 0;
+  touchLookZone.addEventListener('touchstart', (e) => {
+    if (!isPlaying) return;
+    const t = e.changedTouches[0];
+    lookId = t.identifier;
+    lastX = t.clientX;
+    lastY = t.clientY;
+  }, { passive: true });
+  touchLookZone.addEventListener('touchmove', (e) => {
+    if (!isPlaying) return;
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === lookId) {
+        const dx = t.clientX - lastX;
+        const dy = t.clientY - lastY;
+        lastX = t.clientX;
+        lastY = t.clientY;
+        player.yaw -= dx * 0.0045;
+        player.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, player.pitch - dy * 0.0045));
+      }
+    }
+  }, { passive: false });
+  touchLookZone.addEventListener('touchend', (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === lookId) lookId = null;
+    }
+  });
+}
+
+if (mobPauseBtn) mobPauseBtn.addEventListener('touchstart', (e) => { e.preventDefault(); exitToPause(); }, { passive: false });
+if (mobActionBtn) mobActionBtn.addEventListener('touchstart', (e) => { e.preventDefault(); performPrimaryAction(); }, { passive: false });
+if (mobJumpBtn) mobJumpBtn.addEventListener('touchstart', (e) => { e.preventDefault(); player.jumpBuffer = 0.14; }, { passive: false });
+if (mobSprintBtn) {
+  mobSprintBtn.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    touchState.sprint = !touchState.sprint;
+    mobSprintBtn.classList.toggle('active', touchState.sprint);
+  }, { passive: false });
+}
+if (mobSlideBtn) {
+  mobSlideBtn.addEventListener('touchstart', (e) => { e.preventDefault(); touchState.slide = true; }, { passive: false });
+  mobSlideBtn.addEventListener('touchend', () => { touchState.slide = false; });
+  mobSlideBtn.addEventListener('touchcancel', () => { touchState.slide = false; });
+}
+if (mobSkillBtn) {
+  mobSkillBtn.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (myRole === 'seeker') {
+      player.flashlightOn = !player.flashlightOn;
+      mobSkillBtn.classList.toggle('active', player.flashlightOn);
+    } else if (myRole === 'shadow' && player.dashCooldown <= 0) {
+      player.dashCooldown = 3.0;
+      const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+      player.vel.x = fwd.x * 18.0;
+      player.vel.z = fwd.z * 18.0;
+      sfx.wallKick();
+    }
+  }, { passive: false });
+}
+if (mobQBtn) {
+  mobQBtn.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (myRole === 'shadow' && player.blackoutCooldown <= 0) {
+      player.blackoutCooldown = 12.0;
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'ability', name: 'blackout', x: player.pos.x, y: player.pos.y, z: player.pos.z }));
+      }
+      showNarration('BLACKOUT TRIGGERED!', 2000);
+    }
+  }, { passive: false });
+}
+
+document.addEventListener('mousemove', (e) => {
+  if (!isPlaying) return;
+  player.yaw -= e.movementX * 0.002;
+  player.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, player.pitch - e.movementY * 0.002));
+});
+
+window.addEventListener('mousedown', (e) => {
+  if (e.button === 0 && !isTouchDevice) performPrimaryAction();
 });
 
 window.addEventListener('keydown', (e) => {
