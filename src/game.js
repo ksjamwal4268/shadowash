@@ -46,6 +46,7 @@ const touchLookZone = document.getElementById('touch-look-zone');
 const joyBase = document.getElementById('joy-base');
 const joyKnob = document.getElementById('joy-knob');
 const mobPauseBtn = document.getElementById('mob-pause');
+const mobFullBtn = document.getElementById('mob-full');
 const mobActionBtn = document.getElementById('mob-action');
 const mobJumpBtn = document.getElementById('mob-jump');
 const mobSprintBtn = document.getElementById('mob-sprint');
@@ -298,12 +299,35 @@ let narrationTimer = null;
 const keys = new Set();
 const touchState = { joyX: 0, joyY: 0, sprint: false, slide: false };
 
+function requestMobileFullscreen() {
+  const el = document.documentElement;
+  try {
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      el.requestFullscreen().catch(() => {});
+    } else if (!document.webkitFullscreenElement && el.webkitRequestFullscreen) {
+      el.webkitRequestFullscreen();
+    }
+  } catch {}
+}
+
+function toggleMobileFullscreen() {
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } else {
+      requestMobileFullscreen();
+    }
+  } catch {}
+}
+
 function enterGamePlay() {
   if (isTouchDevice) {
     isPlaying = true;
     overlay.classList.add('hidden');
     hud.classList.remove('hidden');
     if (mobileControlsEl) mobileControlsEl.classList.remove('hidden');
+    requestMobileFullscreen();
   } else {
     canvas.requestPointerLock();
   }
@@ -1130,6 +1154,7 @@ if (touchLookZone) {
 }
 
 if (mobPauseBtn) mobPauseBtn.addEventListener('touchstart', (e) => { e.preventDefault(); exitToPause(); }, { passive: false });
+if (mobFullBtn) mobFullBtn.addEventListener('touchstart', (e) => { e.preventDefault(); toggleMobileFullscreen(); }, { passive: false });
 if (mobActionBtn) mobActionBtn.addEventListener('touchstart', (e) => { e.preventDefault(); performPrimaryAction(); }, { passive: false });
 if (mobJumpBtn) mobJumpBtn.addEventListener('touchstart', (e) => { e.preventDefault(); player.jumpBuffer = 0.14; }, { passive: false });
 if (mobSprintBtn) {
