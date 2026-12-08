@@ -337,7 +337,7 @@ export function buildCombinedArena(scene) {
     logColliders.push({ minX: gx - 0.4, maxX: gx + 0.4, minY: gy, maxY: gy + 1.2, minZ: gz - 0.2, maxZ: gz + 0.2 });
   });
 
-  // 4d. Wooden Lookout Watchtower (South-West: x = -14, z = 26)
+  // 4d. Walkable Wooden Lookout Watchtower + Ramp (South-West: x = -14, z = 26)
   const wtX = -14;
   const wtZ = 26;
   const wtY = getArenaHeight(wtX, wtZ);
@@ -347,10 +347,24 @@ export function buildCombinedArena(scene) {
     arenaGroup.add(leg);
     trunkColliders.push({ x: wtX + ox, z: wtZ + oz, radius: 0.25, topY: wtY + 5.5 });
   });
-  const wtDeck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.25, 4.4), woodMat);
-  wtDeck.position.set(wtX, wtY + 4.8, wtZ);
+  const wtDeck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.28, 4.4), woodMat);
+  wtDeck.position.set(wtX, wtY + 3.4, wtZ);
+  logColliders.push({
+    minX: wtX - 2.2, maxX: wtX + 2.2, minY: wtY + 3.25, maxY: wtY + 3.55, minZ: wtZ - 2.2, maxZ: wtZ + 2.2,
+  });
+  // Stepped wooden stairs leading up to the Watchtower deck (+Z side)
+  for (let s = 0; s < 5; s++) {
+    const sy = wtY + 0.5 + s * 0.62;
+    const sz = wtZ + 5.0 - s * 0.7;
+    const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.22, 0.9), woodMat);
+    stepMesh.position.set(wtX, sy, sz);
+    arenaGroup.add(stepMesh);
+    logColliders.push({
+      minX: wtX - 0.9, maxX: wtX + 0.9, minY: sy - 0.15, maxY: sy + 0.15, minZ: sz - 0.45, maxZ: sz + 0.45,
+    });
+  }
   const wtRoof = new THREE.Mesh(new THREE.ConeGeometry(3.6, 1.8, 4), rockMat);
-  wtRoof.position.set(wtX, wtY + 7.4, wtZ);
+  wtRoof.position.set(wtX, wtY + 6.4, wtZ);
   wtRoof.rotation.y = Math.PI / 4;
   arenaGroup.add(wtDeck, wtRoof);
 
@@ -368,8 +382,9 @@ export function buildCombinedArena(scene) {
     logColliders.push({ minX: cx - 0.55, maxX: cx + 0.55, minY: cy, maxY: cy + 1.1, minZ: cz - 0.55, maxZ: cz + 0.55 });
   });
 
-  // Campfires with faint dying ember glow
+  // Campfires with crossed charred logs & dying ember glow
   const emberMat = new THREE.MeshBasicMaterial({ color: 0xffaa66 });
+  const campLogGeo = new THREE.CylinderGeometry(0.08, 0.1, 1.2, 6);
   [[14, -18], [-12, -10]].forEach(([fx, fz]) => {
     const fy = getArenaHeight(fx, fz);
     for (let r = 0; r < 6; r++) {
@@ -378,24 +393,33 @@ export function buildCombinedArena(scene) {
       st.position.set(fx + Math.cos(a) * 0.65, fy + 0.1, fz + Math.sin(a) * 0.65);
       arenaGroup.add(st);
     }
+    const l1 = new THREE.Mesh(campLogGeo, barkMat);
+    l1.position.set(fx, fy + 0.14, fz);
+    l1.rotation.set(0.2, 0.5, Math.PI / 2);
+    const l2 = new THREE.Mesh(campLogGeo, barkMat);
+    l2.position.set(fx, fy + 0.14, fz);
+    l2.rotation.set(-0.2, -0.6, Math.PI / 2);
     const ember = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 6), emberMat);
-    ember.position.set(fx, fy + 0.12, fz);
-    const fireLight = new THREE.PointLight(0xffb070, 5.5, 10, 1.6);
-    fireLight.position.set(fx, fy + 0.6, fz);
-    arenaGroup.add(ember, fireLight);
+    ember.position.set(fx, fy + 0.16, fz);
+    const fireLight = new THREE.PointLight(0xffb070, 6.5, 12, 1.5);
+    fireLight.position.set(fx, fy + 0.7, fz);
+    arenaGroup.add(l1, l2, ember, fireLight);
   });
 
-  // 4f. Old Trail Lantern Posts (guiding landmarks along paths)
+  // 4f. Glowing Old Trail Lantern Posts (guiding landmarks along paths)
   const postGeo = new THREE.CylinderGeometry(0.08, 0.11, 3.2, 6);
-  const lampGeo = new THREE.BoxGeometry(0.28, 0.36, 0.28);
+  const lampGeo = new THREE.BoxGeometry(0.3, 0.38, 0.3);
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x222428, roughness: 0.5, metalness: 0.7 });
+  const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xffe4b8 });
   [[-4, -28], [4, -10], [-14, 0], [16, 0], [4, 28]].forEach(([px, pz]) => {
     const py = getArenaHeight(px, pz);
     const post = new THREE.Mesh(postGeo, ironMat);
     post.position.set(px, py + 1.6, pz);
-    const lamp = new THREE.Mesh(lampGeo, rockMat);
+    const lamp = new THREE.Mesh(lampGeo, lampGlowMat);
     lamp.position.set(px, py + 3.2, pz);
-    arenaGroup.add(post, lamp);
+    const lLight = new THREE.PointLight(0xffe0b0, 5.5, 11, 1.5);
+    lLight.position.set(px, py + 3.2, pz);
+    arenaGroup.add(post, lamp, lLight);
     trunkColliders.push({ x: px, z: pz, radius: 0.18, topY: py + 3.2 });
   });
 
