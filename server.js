@@ -96,7 +96,7 @@ wss.on('connection', (ws) => {
         isPublic,
         passcode,
         players: new Map(),
-        beacons: [false, false, false],
+        beacons: Array(10).fill(false),
         shadowHp: 100,
         shadowKills: 0,
         gameOver: false,
@@ -196,7 +196,7 @@ wss.on('connection', (ws) => {
       );
     } else if (msg.type === 'beacon_on' && !room.gameOver && me.role === 'seeker') {
       const idx = msg.index;
-      if (idx >= 0 && idx < 3 && !room.beacons[idx]) {
+      if (idx >= 0 && idx < 10 && !room.beacons[idx]) {
         room.beacons[idx] = true;
         broadcast(room, { type: 'beacon', index: idx, lit: true, by: me.name, beacons: room.beacons });
         if (room.beacons.every(Boolean)) {
@@ -204,13 +204,13 @@ wss.on('connection', (ws) => {
           broadcast(room, {
             type: 'gameover',
             winner: 'seekers',
-            reason: 'All 3 Light Beacons were lit!',
+            reason: 'All 10 Light Beacons were lit!',
           });
         }
       }
     } else if (msg.type === 'beacon_off' && !room.gameOver && me.role === 'shadow') {
       const idx = msg.index;
-      if (idx >= 0 && idx < 3 && room.beacons[idx]) {
+      if (idx >= 0 && idx < 10 && room.beacons[idx]) {
         room.beacons[idx] = false;
         broadcast(room, { type: 'beacon', index: idx, lit: false, by: me.name, beacons: room.beacons });
       }
@@ -260,7 +260,7 @@ wss.on('connection', (ws) => {
     } else if (msg.type === 'ability') {
       broadcast(room, { type: 'ability', id, name: msg.name, x: msg.x, y: msg.y, z: msg.z }, id);
     } else if (msg.type === 'restart') {
-      room.beacons = [false, false, false];
+      room.beacons = Array(10).fill(false);
       room.shadowHp = 100;
       room.shadowKills = 0;
       room.gameOver = false;

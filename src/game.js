@@ -293,7 +293,7 @@ function showNarration(text, duration = 3400) {
 function updateBadges() {
   if (levelBadgeEl) levelBadgeEl.textContent = `ROOM: ${currentRoom} · ${myRole.toUpperCase()}`;
   const litCount = arena.beacons.filter((b) => b.lit).length;
-  if (statusBadgeEl) statusBadgeEl.textContent = `BEACONS: ${litCount}/3 · SHADOW HP: ${Math.round(shadowHp)}% · KILLS: ${shadowKills}/4`;
+  if (statusBadgeEl) statusBadgeEl.textContent = `BEACONS: ${litCount}/10 · SHADOW HP: ${Math.round(shadowHp)}% · KILLS: ${shadowKills}/4`;
 }
 
 function applyBeaconState(beaconsArr) {
@@ -404,7 +404,7 @@ function setupSocketHandlers() {
       showNarration(
         myRole === 'shadow'
           ? `Room ${currentRoom} — You are the SHADOW. Kill 4 Seekers or extinguish Beacons [E]!`
-          : `Room ${currentRoom} — You are a SEEKER. Shine [F] Flashlight on the Shadow or light 3 Beacons [E]!`,
+          : `Room ${currentRoom} — You are a SEEKER. Shine [F] Flashlight on the Shadow or light 10 Beacons [E]!`,
         5500
       );
     } else if (msg.type === 'player_join') {

@@ -288,30 +288,58 @@ export function buildCombinedArena(scene) {
   addWallBox(castleX - 7, castleY + 2.4, castleZ + 4.2, 1.0, 5.2, 3.6, rockMat);
   addWallBox(castleX - 7, castleY + 4.8, castleZ, 1.1, 1.4, 5.2, rockMat);
 
-  // 4b. Small Abandoned Village Houses (walkable doorways & pitched roofs!)
-  function addSmallHouse(hx, hz, rotY = 0) {
+  // 4b. Small Abandoned Village Houses (Interior table/chair/candle + floorboards + broken roof!)
+  function addSmallHouse(hx, hz) {
     const hy = getArenaHeight(hx, hz);
-    const w = 5.4;
-    const d = 5.4;
+    const w = 5.6;
+    const d = 5.6;
     const h = 3.2;
-    // Back, Left, Right walls (open front doorway along +Z or -Z)
-    addWallBox(hx, hy + h / 2, hz - d / 2, w, h, 0.45, woodMat);
-    addWallBox(hx - w / 2, hy + h / 2, hz, 0.45, h, d, woodMat);
-    addWallBox(hx + w / 2, hy + h / 2, hz, 0.45, h, d, woodMat);
+
+    // Wooden floorboards inside
+    const floorBoard = new THREE.Mesh(new THREE.BoxGeometry(w - 0.2, 0.14, d - 0.2), woodMat);
+    floorBoard.position.set(hx, hy + 0.08, hz);
+    arenaGroup.add(floorBoard);
+
+    // Back wall
+    addWallBox(hx, hy + h / 2, hz - d / 2, w, h, 0.4, woodMat);
+    // Left & Right walls with window cutouts (lower sill + upper beam)
+    [-w / 2, w / 2].forEach((sideX) => {
+      addWallBox(hx + sideX, hy + 0.65, hz, 0.4, 1.3, d, woodMat);
+      addWallBox(hx + sideX, hy + 2.65, hz, 0.4, 1.1, d, woodMat);
+      addWallBox(hx + sideX, hy + 1.7, hz - 1.9, 0.4, 0.9, 1.8, woodMat);
+      addWallBox(hx + sideX, hy + 1.7, hz + 1.9, 0.4, 0.9, 1.8, woodMat);
+    });
     // Front doorway sides
-    addWallBox(hx - 1.75, hy + h / 2, hz + d / 2, 1.9, h, 0.45, woodMat);
-    addWallBox(hx + 1.75, hy + h / 2, hz + d / 2, 1.9, h, 0.45, woodMat);
-    // Pitched roof
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.4, 2.2, 4), rockMat);
-    roof.position.set(hx, hy + h + 1.0, hz);
-    roof.rotation.y = Math.PI / 4 + rotY;
-    arenaGroup.add(roof);
+    addWallBox(hx - 1.85, hy + h / 2, hz + d / 2, 1.9, h, 0.4, woodMat);
+    addWallBox(hx + 1.85, hy + h / 2, hz + d / 2, 1.9, h, 0.4, woodMat);
+
+    // Interior Wooden Table + Chair + Dim Candle
+    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 1.0), woodMat);
+    tableTop.position.set(hx - 1.1, hy + 0.9, hz - 1.2);
+    const tableLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.85, 6), woodMat);
+    tableLeg.position.set(hx - 1.1, hy + 0.45, hz - 1.2);
+    const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.5, 0.55), woodMat);
+    chairSeat.position.set(hx - 1.1, hy + 0.28, hz - 0.35);
+    const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.22, 6), new THREE.MeshBasicMaterial({ color: 0xffe0a8 }));
+    candle.position.set(hx - 1.1, hy + 1.06, hz - 1.2);
+    const candleLight = new THREE.PointLight(0xffd296, 3.5, 7, 1.5);
+    candleLight.position.set(hx - 1.1, hy + 1.25, hz - 1.2);
+    arenaGroup.add(tableTop, tableLeg, chairSeat, candle, candleLight);
+
+    // Broken / weathered slanted roof planks (gap lets moonlight in)
+    const roofL = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, d + 0.5), rockMat);
+    roofL.position.set(hx - 1.3, hy + h + 0.55, hz);
+    roofL.rotation.z = 0.42;
+    const roofR = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.18, d - 1.2), rockMat);
+    roofR.position.set(hx + 1.35, hy + h + 0.45, hz - 0.5);
+    roofR.rotation.z = -0.42;
+    arenaGroup.add(roofL, roofR);
   }
 
-  addSmallHouse(-22, -24, 0);
-  addSmallHouse(20, -28, 0);
-  addSmallHouse(-24, 24, 0);
-  addSmallHouse(22, 24, 0);
+  addSmallHouse(-22, -24);
+  addSmallHouse(20, -28);
+  addSmallHouse(-24, 24);
+  addSmallHouse(22, 24);
 
   // 4c. Graveyard & Stone Obelisk (South-Center: x = 0, z = 18)
   const graveGroupX = 0;
@@ -563,11 +591,18 @@ export function buildCombinedArena(scene) {
     mistSprites.push({ sprite: sp, baseX: mx, speed: 0.25, phase: i });
   }
 
-  // 6. Three Light Beacons (North Forest, West Cave Tunnel, East Castle Courtyard)
+  // 6. Ten Light Beacons spread across the whole map
   const beaconCoords = [
-    [0, -42],    // North Forest Clearing
-    [-46, -28],  // Inside West Rock Cave
-    [42, 0],     // Inside East Castle Keep
+    [0, -42],    // 1. North Forest Clearing
+    [-46, -28],  // 2. Inside West Rock Cave
+    [42, 0],     // 3. Inside East Castle Keep
+    [-28, 0],    // 4. River Wooden Bridge
+    [0, 18],     // 5. Graveyard Obelisk
+    [-14, 26],   // 6. Watchtower Base
+    [-22, -24],  // 7. NW Abandoned House
+    [20, -28],   // 8. NE Abandoned House
+    [-24, 24],   // 9. SW Abandoned House
+    [22, 24],    // 10. SE Abandoned House
   ];
   const beacons = beaconCoords.map(([bx, bz], idx) => {
     const by = getArenaHeight(bx, bz);
