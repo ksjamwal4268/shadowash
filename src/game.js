@@ -87,6 +87,7 @@ let myRole = 'seeker'; // 'shadow' | 'seeker'
 let currentRoom = '-----';
 let shadowHp = 100;
 let shadowKills = 0;
+let remainingSec = 300;
 let blackoutTimer = 0;
 let matchOver = false;
 
@@ -290,10 +291,18 @@ function showNarration(text, duration = 3400) {
   narrationTimer = setTimeout(() => narrationEl.classList.remove('visible'), duration);
 }
 
+function formatClock(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
 function updateBadges() {
   if (levelBadgeEl) levelBadgeEl.textContent = `ROOM: ${currentRoom} · ${myRole.toUpperCase()}`;
   const litCount = arena.beacons.filter((b) => b.lit).length;
-  if (statusBadgeEl) statusBadgeEl.textContent = `BEACONS: ${litCount}/10 · SHADOW HP: ${Math.round(shadowHp)}% · KILLS: ${shadowKills}/4`;
+  if (statusBadgeEl) {
+    statusBadgeEl.textContent = `${formatClock(remainingSec)} · BEACONS: ${litCount}/10 · SHADOW HP: ${Math.round(shadowHp)}% · KILLS: ${shadowKills}/4`;
+  }
 }
 
 function applyBeaconState(beaconsArr) {
@@ -331,7 +340,7 @@ function resetLocalPlayer() {
     playerAura.distance = 28.0;
     player.pos.set(0, getArenaHeight(0, -42), -42);
     player.yaw = Math.PI;
-    roleHintEl.textContent = '[E] Dash / Extinguish Beacon · [Q] Blackout · [Click] Strike Seeker';
+    roleHintEl.textContent = '[Click] Strike / Defuse Beacon · [E] Dash · [Q] Blackout';
   } else {
     // Seekers rely on their Flashlight in the dark
     scene.fog.density = 0.046;
@@ -341,7 +350,7 @@ function resetLocalPlayer() {
     playerAura.distance = 4.5;
     player.pos.set((Math.random() - 0.5) * 6, getArenaHeight(0, 44), 44);
     player.yaw = 0;
-    roleHintEl.textContent = '[F] Flashlight · [E] Light Beacon';
+    roleHintEl.textContent = '[F] Flashlight · [Click] Light Beacon';
   }
   player.vel.set(0, 0, 0);
   updateBadges();
@@ -386,6 +395,7 @@ function setupSocketHandlers() {
       currentRoom = msg.room;
       shadowHp = msg.shadowHp;
       shadowKills = msg.shadowKills || 0;
+      remainingSec = typeof msg.remainingSec === 'number' ? msg.remainingSec : 300;
       applyBeaconState(msg.beacons);
       resetLocalPlayer();
 
@@ -488,6 +498,9 @@ function setupSocketHandlers() {
         spawnSonarRing(msg.x, msg.y, msg.z);
         sfx.memory();
       }
+    } else if (msg.type === 'timer') {
+      remainingSec = msg.remainingSec;
+      updateBadges();
     } else if (msg.type === 'gameover') {
       matchOver = true;
       isPlaying = false;
@@ -501,6 +514,7 @@ function setupSocketHandlers() {
       hud.classList.add('hidden');
       overlay.classList.remove('hidden');
     } else if (msg.type === 'restart') {
+      remainingSec = msg.remainingSec || 300;
       applyBeaconState(msg.beacons);
       resetLocalPlayer();
     }
@@ -747,12 +761,13 @@ function stepPhysics(dt, now) {
   player.vel.y -= 25.0 * dt;
   const height = player.ducking ? DUCK_HEIGHT : STAND_HEIGHT;
 
-  // X + Logs
+  // X + Logs (only auto-vault low logs <= 1.2m tall, never walls!)
   player.pos.x += player.vel.x * dt;
   let box = getPlayerBox(player.pos, height);
   for (const c of arena.logColliders) {
     if (overlaps(box, c)) {
-      if (!player.grounded && c.maxY - player.pos.y <= 0.55 && c.maxY - player.pos.y > 0) {
+      const obsHeight = c.maxY - c.minY;
+      if (!player.grounded && obsHeight <= 1.2 && c.maxY - player.pos.y <= 0.5 && c.maxY - player.pos.y > 0) {
         player.pos.y = c.maxY;
       } else {
         if (player.vel.x > 0) player.pos.x = c.minX - PLAYER_RADIUS;
@@ -763,12 +778,13 @@ function stepPhysics(dt, now) {
     }
   }
 
-  // Z + Logs
+  // Z + Logs (only auto-vault low logs <= 1.2m tall, never walls!)
   player.pos.z += player.vel.z * dt;
   box = getPlayerBox(player.pos, height);
   for (const c of arena.logColliders) {
     if (overlaps(box, c)) {
-      if (!player.grounded && c.maxY - player.pos.y <= 0.55 && c.maxY - player.pos.y > 0) {
+      const obsHeight = c.maxY - c.minY;
+      if (!player.grounded && obsHeight <= 1.2 && c.maxY - player.pos.y <= 0.5 && c.maxY - player.pos.y > 0) {
         player.pos.y = c.maxY;
       } else {
         if (player.vel.z > 0) player.pos.z = c.minZ - PLAYER_RADIUS;
@@ -945,13 +961,32 @@ document.addEventListener('mousemove', (e) => {
 });
 
 window.addEventListener('mousedown', (e) => {
-  if (e.button === 0 && isPlaying && myRole === 'shadow' && player.strikeCooldown <= 0) {
-    player.strikeCooldown = 0.55;
-    sfx.jump();
-    for (const [id, rp] of remotePlayers) {
-      if (rp.role === 'seeker' && rp.hp > 0 && rp.group.position.distanceTo(player.pos) < 4.2) {
-        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'strike', targetId: id, amount: 25 }));
-        break;
+  if (e.button !== 0 || !isPlaying) return;
+
+  if (myRole === 'seeker') {
+    // Seeker Click to glow nearby unlit Beacon
+    for (const b of arena.beacons) {
+      if (!b.lit && player.pos.distanceTo(b.pos) < 3.8) {
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'beacon_on', index: b.index }));
+        return;
+      }
+    }
+  } else if (myRole === 'shadow') {
+    // Shadow Click: first check if near a lit Beacon to defuse, otherwise strike Seeker!
+    for (const b of arena.beacons) {
+      if (b.lit && player.pos.distanceTo(b.pos) < 3.8) {
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'beacon_off', index: b.index }));
+        return;
+      }
+    }
+    if (player.strikeCooldown <= 0) {
+      player.strikeCooldown = 0.55;
+      sfx.jump();
+      for (const [id, rp] of remotePlayers) {
+        if (rp.role === 'seeker' && rp.hp > 0 && rp.group.position.distanceTo(player.pos) < 4.2) {
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'strike', targetId: id, amount: 25 }));
+          break;
+        }
       }
     }
   }
@@ -1090,7 +1125,10 @@ function animate(now) {
   }
 
   if (isPlaying) {
-    stepPhysics(dt, now);
+    // 2 sub-steps to prevent collision tunneling or teleport glitches
+    const safeDt = Math.min(0.033, dt);
+    stepPhysics(safeDt * 0.5, now);
+    stepPhysics(safeDt * 0.5, now);
   }
 
   renderer.render(scene, camera);

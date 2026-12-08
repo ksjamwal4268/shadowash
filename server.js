@@ -99,6 +99,7 @@ wss.on('connection', (ws) => {
         beacons: Array(10).fill(false),
         shadowHp: 100,
         shadowKills: 0,
+        roundEndAt: Date.now() + 300000,
         gameOver: false,
       });
       joinRoom(code, msg.name, '');
@@ -159,6 +160,7 @@ wss.on('connection', (ws) => {
           beacons: room.beacons,
           shadowHp: room.shadowHp,
           shadowKills: room.shadowKills,
+          remainingSec: Math.max(0, Math.ceil((room.roundEndAt - Date.now()) / 1000)),
           players: Array.from(room.players.values()).map(({ ws: _w, ...rest }) => rest),
         })
       );
@@ -263,9 +265,16 @@ wss.on('connection', (ws) => {
       room.beacons = Array(10).fill(false);
       room.shadowHp = 100;
       room.shadowKills = 0;
+      room.roundEndAt = Date.now() + 300000;
       room.gameOver = false;
       for (const p of room.players.values()) p.hp = 100;
-      broadcast(room, { type: 'restart', beacons: room.beacons, shadowHp: room.shadowHp, shadowKills: 0 });
+      broadcast(room, {
+        type: 'restart',
+        beacons: room.beacons,
+        shadowHp: room.shadowHp,
+        shadowKills: 0,
+        remainingSec: 300,
+      });
     }
   });
 
@@ -278,6 +287,24 @@ wss.on('connection', (ws) => {
     if (room.players.size === 0) rooms.delete(currentRoomCode);
   });
 });
+
+// 1Hz Round Timer Check (5 minutes per round; Seekers win if they survive!)
+setInterval(() => {
+  const now = Date.now();
+  for (const [, room] of rooms) {
+    if (room.gameOver || room.players.size === 0) continue;
+    const rem = Math.max(0, Math.ceil((room.roundEndAt - now) / 1000));
+    broadcast(room, { type: 'timer', remainingSec: rem });
+    if (rem <= 0) {
+      room.gameOver = true;
+      broadcast(room, {
+        type: 'gameover',
+        winner: 'seekers',
+        reason: '5 minutes survived! The Shadow ran out of time.',
+      });
+    }
+  }
+}, 1000);
 
 server.listen(PORT, () => {
   console.log(`SHADOWASH server running at http://localhost:${PORT}`);
