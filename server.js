@@ -235,6 +235,7 @@ wss.on('connection', (ws) => {
         }
         broadcast(room, {
           type: 'seeker_hit',
+          attackerId: id,
           targetId: target.id,
           targetName: target.name,
           hp: target.hp,

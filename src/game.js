@@ -331,7 +331,7 @@ function resetLocalPlayer() {
     playerAura.distance = 28.0;
     player.pos.set(0, getArenaHeight(0, -42), -42);
     player.yaw = Math.PI;
-    roleHintEl.textContent = '[E] Dash / Extinguish Beacon · [Q] Blackout · [Click] Strike (4 Hits)';
+    roleHintEl.textContent = '[E] Dash / Extinguish Beacon · [Q] Blackout · [Click] Strike Seeker';
   } else {
     // Seekers rely on their Flashlight in the dark
     scene.fog.density = 0.046;
@@ -445,13 +445,21 @@ function setupSocketHandlers() {
       shadowHp = msg.hp;
       updateBadges();
       if (myRole === 'shadow') {
-        heatOverlay.style.opacity = '0.75';
+        heatOverlay.style.opacity = '0.82';
         sfx.burn(performance.now());
+        showNarration(`BURNING IN THE LIGHT! (${Math.round(shadowHp)}/100 HP)`, 1600);
       }
     } else if (msg.type === 'seeker_hit') {
       if (typeof msg.shadowKills === 'number') {
         shadowKills = msg.shadowKills;
         updateBadges();
+      }
+      if (msg.attackerId === myId) {
+        if (msg.hp <= 0) {
+          showNarration(`Eliminated ${msg.targetName || 'Seeker'}!`, 2000);
+        } else {
+          showNarration(`Hit ${msg.targetName || 'Seeker'}! (${msg.hp}/100 HP left)`, 1800);
+        }
       }
       if (msg.targetId === myId) {
         player.health = msg.hp;
@@ -460,6 +468,8 @@ function setupSocketHandlers() {
         sfx.impact();
         if (player.health <= 0) {
           showNarration('You fell! Respawning in 3 seconds...', 3000);
+        } else {
+          showNarration(`SHADOW HIT YOU! (${msg.hp}/100 HP)`, 2000);
         }
       }
     } else if (msg.type === 'seeker_respawn') {
@@ -835,7 +845,7 @@ function stepPhysics(dt, now) {
     }
   }
 
-  // Seeker Flashlight Burn Check against Remote Shadow
+  // Seeker Flashlight Burn Check against Remote Shadow (widened 37° cone)
   if (!isShadow && player.flashlightOn && blackoutTimer <= 0) {
     player.burnSendTimer += dt;
     if (player.burnSendTimer >= 0.2) {
@@ -845,9 +855,23 @@ function stepPhysics(dt, now) {
         if (rp.role === 'shadow') {
           const toShadow = rp.group.position.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(camera.position);
           const dist = toShadow.length();
-          if (dist < 22 && lookDir.dot(toShadow.normalize()) > 0.87) {
+          if (dist < 24 && lookDir.dot(toShadow.normalize()) > 0.8) {
             if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'burn', amount: 6 }));
           }
+        }
+      }
+    }
+  }
+
+  // Lit Beacons also burn the Shadow if they stand too close (< 3.5m)
+  if (isShadow) {
+    player.burnSendTimer += dt;
+    if (player.burnSendTimer >= 0.45) {
+      player.burnSendTimer = 0;
+      for (const b of arena.beacons) {
+        if (b.lit && player.pos.distanceTo(b.pos) < 3.5) {
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'burn', amount: 4 }));
+          break;
         }
       }
     }
@@ -922,12 +946,11 @@ document.addEventListener('mousemove', (e) => {
 
 window.addEventListener('mousedown', (e) => {
   if (e.button === 0 && isPlaying && myRole === 'shadow' && player.strikeCooldown <= 0) {
-    player.strikeCooldown = 0.7;
+    player.strikeCooldown = 0.55;
     sfx.jump();
     for (const [id, rp] of remotePlayers) {
-      if (rp.role === 'seeker' && rp.group.position.distanceTo(player.pos) < 3.0) {
+      if (rp.role === 'seeker' && rp.hp > 0 && rp.group.position.distanceTo(player.pos) < 4.2) {
         if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'strike', targetId: id, amount: 25 }));
-        showNarration('STRIKE HIT! (4 hits to eliminate)', 1500);
         break;
       }
     }

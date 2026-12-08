@@ -423,6 +423,56 @@ export function buildCombinedArena(scene) {
     trunkColliders.push({ x: px, z: pz, radius: 0.18, topY: py + 3.2 });
   });
 
+  // 4g. Old Stone Well, Abandoned Wooden Carts & Forest Ruin Arch
+  // Stone Well (Center-West: x = -10, z = 10)
+  const wellX = -10;
+  const wellZ = 10;
+  const wellY = getArenaHeight(wellX, wellZ);
+  const wellRim = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 1.1, 10, 1, true), rockMat);
+  wellRim.position.set(wellX, wellY + 0.55, wellZ);
+  const wellPostL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 6), woodMat);
+  wellPostL.position.set(wellX - 0.95, wellY + 1.5, wellZ);
+  const wellPostR = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 6), woodMat);
+  wellPostR.position.set(wellX + 0.95, wellY + 1.5, wellZ);
+  const wellRoof = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.0, 4), woodMat);
+  wellRoof.position.set(wellX, wellY + 2.8, wellZ);
+  wellRoof.rotation.y = Math.PI / 4;
+  arenaGroup.add(wellRim, wellPostL, wellPostR, wellRoof);
+  trunkColliders.push({ x: wellX, z: wellZ, radius: 1.25, topY: wellY + 3 });
+
+  // Abandoned Wooden Carts (near houses)
+  [[17, 20, 0.4], [-18, -18, -0.5]].forEach(([cx, cz, rot]) => {
+    const cy = getArenaHeight(cx, cz);
+    const cartGroup = new THREE.Group();
+    cartGroup.position.set(cx, cy, cz);
+    cartGroup.rotation.y = rot;
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, 2.6), woodMat);
+    bed.position.y = 0.72;
+    cartGroup.add(bed);
+    const wheelGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.14, 10);
+    wheelGeo.rotateZ(Math.PI / 2);
+    [[-1.0, 0.55, 0.6], [1.0, 0.55, 0.6], [-1.0, 0.55, -0.6], [1.0, 0.55, -0.6]].forEach(([wx, wy, wz]) => {
+      const w = new THREE.Mesh(wheelGeo, barkMat);
+      w.position.set(wx, wy, wz);
+      cartGroup.add(w);
+    });
+    arenaGroup.add(cartGroup);
+    logColliders.push({ minX: cx - 1.2, maxX: cx + 1.2, minY: cy, maxY: cy + 1.1, minZ: cz - 1.3, maxZ: cz + 1.3 });
+  });
+
+  // Forest Ruin Stone Archway (North trail: x = 0, z = -30)
+  const archY = getArenaHeight(0, -30);
+  const archPillarGeo = new THREE.BoxGeometry(1.1, 4.8, 1.1);
+  const archL = new THREE.Mesh(archPillarGeo, rockMat);
+  archL.position.set(-3.2, archY + 2.3, -30);
+  const archR = new THREE.Mesh(archPillarGeo, rockMat);
+  archR.position.set(3.2, archY + 2.3, -30);
+  const archTop = new THREE.Mesh(new THREE.BoxGeometry(7.8, 1.0, 1.2), rockMat);
+  archTop.position.set(0, archY + 4.9, -30);
+  arenaGroup.add(archL, archR, archTop);
+  trunkColliders.push({ x: -3.2, z: -30, radius: 0.75, topY: archY + 5 });
+  trunkColliders.push({ x: 3.2, z: -30, radius: 0.75, topY: archY + 5 });
+
   // 5. Smooth Stones, Crossed Fern Shrubs & GPU Wind Grass
   const rockGeo = createOrganicRockGeo(0.55);
   const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, 90);
