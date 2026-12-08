@@ -501,6 +501,42 @@ export function buildCombinedArena(scene) {
   trunkColliders.push({ x: -3.2, z: -30, radius: 0.75, topY: archY + 5 });
   trunkColliders.push({ x: 3.2, z: -30, radius: 0.75, topY: archY + 5 });
 
+  // 4h. Crossroads Signpost (Center: x = 0, z = 0), River Stepping Stones & Hollow Stumps
+  const signY = getArenaHeight(0, 0);
+  const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 3.0, 6), woodMat);
+  signPost.position.set(0, signY + 1.5, 0);
+  const signBoard1 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.28, 0.1), woodMat);
+  signBoard1.position.set(0.4, signY + 2.6, 0);
+  signBoard1.rotation.y = 0.2;
+  const signBoard2 = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 0.1), woodMat);
+  signBoard2.position.set(-0.4, signY + 2.2, 0);
+  signBoard2.rotation.y = -0.3;
+  arenaGroup.add(signPost, signBoard1, signBoard2);
+  trunkColliders.push({ x: 0, z: 0, radius: 0.2, topY: signY + 3 });
+
+  // River Stepping Stones at z = -16 and z = +16 (extra parkour crossings!)
+  [-16, 16].forEach((rz) => {
+    for (let sx = -34; sx <= -22; sx += 3.0) {
+      const sy = waterLevel + 0.05;
+      const stone = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, 0.45, 7), rockMat);
+      stone.position.set(sx, sy, rz + Math.sin(sx) * 0.6);
+      arenaGroup.add(stone);
+      logColliders.push({
+        minX: sx - 0.75, maxX: sx + 0.75, minY: sy - 0.25, maxY: sy + 0.25, minZ: rz - 0.85, maxZ: rz + 0.85,
+      });
+    }
+  });
+
+  // Hollow Tree Stumps around clearings
+  const stumpGeo = new THREE.CylinderGeometry(0.55, 0.75, 1.1, 8);
+  [[-12, -32], [14, -34], [-14, 34], [12, 32], [30, -14], [30, 14]].forEach(([sx, sz]) => {
+    const sy = getArenaHeight(sx, sz);
+    const st = new THREE.Mesh(stumpGeo, barkMat);
+    st.position.set(sx, sy + 0.5, sz);
+    arenaGroup.add(st);
+    trunkColliders.push({ x: sx, z: sz, radius: 0.65, topY: sy + 1.1 });
+  });
+
   // 5. Smooth Stones, Crossed Fern Shrubs & GPU Wind Grass
   const rockGeo = createOrganicRockGeo(0.55);
   const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, 90);

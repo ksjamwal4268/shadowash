@@ -287,6 +287,7 @@ const player = {
   hitShake: 0,
   strafeRoll: 0,
   flashlightOn: true,
+  battery: 100,
   dashCooldown: 0,
   blackoutCooldown: 0,
   strikeCooldown: 0,
@@ -390,6 +391,8 @@ function resetLocalPlayer() {
   player.exhausted = false;
   player.bloodIntensity = 0;
   player.hitShake = 0;
+  player.battery = 100;
+  player.flashlightOn = myRole === 'seeker';
   player.dashCooldown = 0;
   player.blackoutCooldown = 10.0; // 10s initial delay before first Blackout
   player.strikeCooldown = 0;
@@ -419,7 +422,7 @@ function resetLocalPlayer() {
     playerAura.distance = 4.5;
     player.pos.set((Math.random() - 0.5) * 6, getArenaHeight(0, 44), 44);
     player.yaw = 0;
-    roleHintEl.textContent = '[F] Flashlight · [Click] Light Beacon';
+    roleHintEl.textContent = `[F] Flashlight (${Math.round(player.battery)}%) · [Click] Light Beacon`;
     if (mobActionBtn) mobActionBtn.querySelector('.ff-txt').textContent = 'BEACON';
     if (mobSkillBtn) mobSkillBtn.querySelector('.ff-txt').textContent = 'FLASH';
     if (mobQBtn) mobQBtn.classList.add('hidden');
@@ -708,11 +711,18 @@ if (createBtn) {
   createBtn.addEventListener('click', () => {
     sfx.init();
     const name = myName || 'Hunter';
-    const isPublic = roomVisibilitySel.value === 'public';
-    const passcode = isPublic ? '' : createPassInput.value;
+    const isPublic = roomVisibilitySel ? roomVisibilitySel.value !== 'private' : true;
+    const passcode = isPublic ? '' : (createPassInput ? createPassInput.value : '');
     ensureSocket(() => ws.send(JSON.stringify({ type: 'create_room', name, isPublic, passcode })));
   });
 }
+
+// Auto-refresh Public Rooms every 2.5s while viewing the Public tab
+setInterval(() => {
+  if (tabPanes.public && !tabPanes.public.classList.contains('hidden') && !isPlaying) {
+    refreshPublicRooms();
+  }
+}, 2500);
 
 if (joinBtn) {
   joinBtn.addEventListener('click', () => {
@@ -972,17 +982,54 @@ function stepPhysics(dt, now) {
     }
   }
 
-  // Seeker Flashlight Burn Check against Remote Shadow (gentle ~6.6 HP/sec so Shadow can fight back)
-  if (!isShadow && player.flashlightOn && blackoutTimer <= 0) {
+// Simple segment-vs-AABB occlusion check so flashlight cannot burn through walls!
+function hasLineOfSight(from, to) {
+  const dir = to.clone().sub(from);
+  const steps = 8;
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const px = from.x + dir.x * t;
+    const py = from.y + dir.y * t;
+    const pz = from.z + dir.z * t;
+    for (const c of arena.logColliders) {
+      if (px >= c.minX && px <= c.maxX && py >= c.minY && py <= c.maxY && pz >= c.minZ && pz <= c.maxZ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+  // Seeker Flashlight Battery + Direct-Beam Burn Check (requires direct aim + clear line of sight!)
+  if (!isShadow) {
+    if (player.flashlightOn && blackoutTimer <= 0) {
+      player.battery = Math.max(0, player.battery - 6.5 * dt);
+      if (player.battery <= 0) {
+        player.flashlightOn = false;
+        showNarration('Flashlight battery empty! Turn it off to recharge.', 2000);
+      }
+    } else {
+      player.battery = Math.min(100, player.battery + 11.0 * dt);
+    }
+    roleHintEl.textContent = `[F] Flashlight (${Math.round(player.battery)}%) · [Click] Light Beacon`;
+    if (mobSkillBtn) {
+      const sTxt = mobSkillBtn.querySelector('.ff-txt');
+      if (sTxt) sTxt.textContent = `${Math.round(player.battery)}%`;
+    }
+  }
+
+  if (!isShadow && player.flashlightOn && player.battery > 0 && blackoutTimer <= 0) {
     player.burnSendTimer += dt;
     if (player.burnSendTimer >= 0.3) {
       player.burnSendTimer = 0;
       const lookDir = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation).normalize();
       for (const [, rp] of remotePlayers) {
         if (rp.role === 'shadow') {
-          const toShadow = rp.group.position.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(camera.position);
+          const shadowCenter = rp.group.position.clone().add(new THREE.Vector3(0, 1.1, 0));
+          const toShadow = shadowCenter.clone().sub(camera.position);
           const dist = toShadow.length();
-          if (dist < 24 && lookDir.dot(toShadow.normalize()) > 0.8) {
+          // Strict ~20° direct cone (dot > 0.94) + clear line of sight (no burning through walls!)
+          if (dist < 18 && lookDir.dot(toShadow.normalize()) > 0.94 && hasLineOfSight(camera.position, shadowCenter)) {
             if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'burn', amount: 2 }));
           }
         }
@@ -990,23 +1037,9 @@ function stepPhysics(dt, now) {
     }
   }
 
-  // Lit Beacons deal mild burn if Shadow stands right on top of one (< 3.5m)
-  if (isShadow) {
-    player.burnSendTimer += dt;
-    if (player.burnSendTimer >= 0.8) {
-      player.burnSendTimer = 0;
-      for (const b of arena.beacons) {
-        if (b.lit && player.pos.distanceTo(b.pos) < 3.5) {
-          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'burn', amount: 2 }));
-          break;
-        }
-      }
-    }
-  }
-
   // Blackout flicker & Flashlight placement
   if (blackoutTimer > 0) blackoutTimer = Math.max(0, blackoutTimer - dt);
-  const flashActive = !isShadow && player.flashlightOn && (blackoutTimer <= 0 || Math.random() > 0.65);
+  const flashActive = !isShadow && player.flashlightOn && player.battery > 0 && (blackoutTimer <= 0 || Math.random() > 0.65);
   flashlight.intensity = flashActive ? 36.0 : 0.0;
   playerAura.intensity = isShadow ? 12.0 : 0.8;
 
