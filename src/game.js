@@ -874,41 +874,11 @@ function stepPhysics(dt, now) {
   player.vel.y -= 25.0 * dt;
   const height = player.ducking ? DUCK_HEIGHT : STAND_HEIGHT;
 
-  // X + Logs (only auto-vault low logs <= 1.2m tall, never walls!)
+  // Move X & Z, then resolve Trees/Pillars, then resolve Box Colliders via Minimum Translation Vector (zero teleport!)
   player.pos.x += player.vel.x * dt;
-  let box = getPlayerBox(player.pos, height);
-  for (const c of arena.logColliders) {
-    if (overlaps(box, c)) {
-      const obsHeight = c.maxY - c.minY;
-      if (!player.grounded && obsHeight <= 1.2 && c.maxY - player.pos.y <= 0.5 && c.maxY - player.pos.y > 0) {
-        player.pos.y = c.maxY;
-      } else {
-        if (player.vel.x > 0) player.pos.x = c.minX - PLAYER_RADIUS;
-        else if (player.vel.x < 0) player.pos.x = c.maxX + PLAYER_RADIUS;
-        player.vel.x = 0;
-      }
-      box = getPlayerBox(player.pos, height);
-    }
-  }
-
-  // Z + Logs (only auto-vault low logs <= 1.2m tall, never walls!)
   player.pos.z += player.vel.z * dt;
-  box = getPlayerBox(player.pos, height);
-  for (const c of arena.logColliders) {
-    if (overlaps(box, c)) {
-      const obsHeight = c.maxY - c.minY;
-      if (!player.grounded && obsHeight <= 1.2 && c.maxY - player.pos.y <= 0.5 && c.maxY - player.pos.y > 0) {
-        player.pos.y = c.maxY;
-      } else {
-        if (player.vel.z > 0) player.pos.z = c.minZ - PLAYER_RADIUS;
-        else if (player.vel.z < 0) player.pos.z = c.maxZ + PLAYER_RADIUS;
-        player.vel.z = 0;
-      }
-      box = getPlayerBox(player.pos, height);
-    }
-  }
 
-  // Trees & Pillars
+  // Trees & Pillars (circular push-out)
   for (const tr of arena.trunkColliders) {
     const tdx = player.pos.x - tr.x;
     const tdz = player.pos.z - tr.z;
@@ -918,6 +888,38 @@ function stepPhysics(dt, now) {
       const d = Math.sqrt(dSq);
       player.pos.x = tr.x + (tdx / d) * minDist;
       player.pos.z = tr.z + (tdz / d) * minDist;
+    }
+  }
+
+  // House/Castle walls, crates & logs: push out along SMALLEST overlap axis (never teleports to far side!)
+  let box = getPlayerBox(player.pos, height);
+  for (const c of arena.logColliders) {
+    if (overlaps(box, c)) {
+      const obsHeight = c.maxY - c.minY;
+      if (!player.grounded && obsHeight <= 1.2 && c.maxY - player.pos.y <= 0.5 && c.maxY - player.pos.y > 0) {
+        player.pos.y = c.maxY;
+      } else {
+        const pushLeft = box.maxX - c.minX;
+        const pushRight = c.maxX - box.minX;
+        const pushFront = box.maxZ - c.minZ;
+        const pushBack = c.maxZ - box.minZ;
+        const minPush = Math.min(pushLeft, pushRight, pushFront, pushBack);
+
+        if (minPush === pushLeft) {
+          player.pos.x = c.minX - PLAYER_RADIUS;
+          if (player.vel.x > 0) player.vel.x = 0;
+        } else if (minPush === pushRight) {
+          player.pos.x = c.maxX + PLAYER_RADIUS;
+          if (player.vel.x < 0) player.vel.x = 0;
+        } else if (minPush === pushFront) {
+          player.pos.z = c.minZ - PLAYER_RADIUS;
+          if (player.vel.z > 0) player.vel.z = 0;
+        } else {
+          player.pos.z = c.maxZ + PLAYER_RADIUS;
+          if (player.vel.z < 0) player.vel.z = 0;
+        }
+      }
+      box = getPlayerBox(player.pos, height);
     }
   }
 
