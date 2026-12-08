@@ -537,6 +537,11 @@ function setupSocketHandlers() {
       }
       applyBeaconState(msg.beacons);
       resetLocalPlayer();
+      if (!isPlaying) {
+        overlayTitle.textContent = 'NEW ROUND';
+        overlaySubtitle.textContent = `ROOM ID: ${currentRoom} · ${myRole.toUpperCase()} (${myName})`;
+        startBtn.textContent = 'ENTER ROUND';
+      }
       showNarration(
         myRole === 'shadow'
           ? 'NEW ROUND — YOU are the Shadow now!'
