@@ -67,30 +67,90 @@ html, body {
 
 #mob-actions {
   position: fixed;
-  bottom: 24px;
-  right: 20px;
-  display: grid;
-  grid-template-columns: repeat(2, 62px);
-  gap: 10px;
-  pointer-events: auto;
+  bottom: 18px;
+  right: 18px;
+  width: 210px;
+  height: 210px;
+  pointer-events: none;
   z-index: 16;
 }
 
 .mob-btn {
-  height: 50px;
-  border-radius: 10px;
-  background: rgba(15, 17, 22, 0.72);
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(14, 16, 20, 0.58);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.42);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
   font-family: system-ui, sans-serif;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  pointer-events: auto;
   touch-action: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
 }
 
-.mob-btn.active,
-.mob-btn.primary {
+.mob-btn .ff-icon {
+  font-size: 17px;
+  line-height: 1;
+}
+
+.mob-btn .ff-txt {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+/* Free Fire–style ergonomic arc around right thumb */
+.mob-btn.ff-fire {
+  width: 74px;
+  height: 74px;
+  right: 16px;
+  bottom: 24px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #050505;
+  border-color: #ffffff;
+}
+.mob-btn.ff-fire .ff-icon { font-size: 24px; }
+
+.mob-btn.ff-jump {
+  width: 56px;
+  height: 56px;
+  right: 6px;
+  bottom: 114px;
+}
+
+.mob-btn.ff-slide {
+  width: 52px;
+  height: 52px;
+  right: 102px;
+  bottom: 12px;
+}
+
+.mob-btn.ff-skill {
+  width: 54px;
+  height: 54px;
+  right: 98px;
+  bottom: 78px;
+}
+
+.mob-btn.ff-run {
+  width: 48px;
+  height: 48px;
+  right: 76px;
+  bottom: 142px;
+}
+
+.mob-btn.ff-dark {
+  width: 48px;
+  height: 48px;
+  right: 158px;
+  bottom: 44px;
+}
+
+.mob-btn.active {
   background: rgba(255, 255, 255, 0.85);
   color: #050505;
 }

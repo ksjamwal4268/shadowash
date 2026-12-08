@@ -216,7 +216,8 @@ function createRemotePlayerMesh(role, name = '') {
     group.add(coat, scarf, padL, padR, head, brim, crown, armR, torch, lens);
   }
 
-  if (name) {
+  // Never show floating username above the Shadow; only show Seekers' names
+  if (name && !isShadow) {
     group.add(createNameplateSprite(name));
   }
 
@@ -379,8 +380,8 @@ function resetLocalPlayer() {
     player.pos.set(0, getArenaHeight(0, -42), -42);
     player.yaw = Math.PI;
     roleHintEl.textContent = '[Click] Strike / Defuse Beacon · [E] Dash · [Q] Blackout';
-    if (mobActionBtn) mobActionBtn.textContent = 'STRIKE';
-    if (mobSkillBtn) mobSkillBtn.textContent = 'DASH';
+    if (mobActionBtn) mobActionBtn.querySelector('.ff-txt').textContent = 'STRIKE';
+    if (mobSkillBtn) mobSkillBtn.querySelector('.ff-txt').textContent = 'DASH';
     if (mobQBtn) mobQBtn.classList.remove('hidden');
   } else {
     // Seekers rely on their Flashlight in the dark
@@ -392,8 +393,8 @@ function resetLocalPlayer() {
     player.pos.set((Math.random() - 0.5) * 6, getArenaHeight(0, 44), 44);
     player.yaw = 0;
     roleHintEl.textContent = '[F] Flashlight · [Click] Light Beacon';
-    if (mobActionBtn) mobActionBtn.textContent = 'BEACON';
-    if (mobSkillBtn) mobSkillBtn.textContent = 'FLASH';
+    if (mobActionBtn) mobActionBtn.querySelector('.ff-txt').textContent = 'BEACON';
+    if (mobSkillBtn) mobSkillBtn.querySelector('.ff-txt').textContent = 'FLASH';
     if (mobQBtn) mobQBtn.classList.add('hidden');
   }
   player.vel.set(0, 0, 0);
@@ -936,10 +937,10 @@ function stepPhysics(dt, now) {
     }
   }
 
-  // Seeker Flashlight Burn Check against Remote Shadow (widened 37° cone)
+  // Seeker Flashlight Burn Check against Remote Shadow (gentle ~6.6 HP/sec so Shadow can fight back)
   if (!isShadow && player.flashlightOn && blackoutTimer <= 0) {
     player.burnSendTimer += dt;
-    if (player.burnSendTimer >= 0.2) {
+    if (player.burnSendTimer >= 0.3) {
       player.burnSendTimer = 0;
       const lookDir = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation).normalize();
       for (const [, rp] of remotePlayers) {
@@ -947,21 +948,21 @@ function stepPhysics(dt, now) {
           const toShadow = rp.group.position.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(camera.position);
           const dist = toShadow.length();
           if (dist < 24 && lookDir.dot(toShadow.normalize()) > 0.8) {
-            if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'burn', amount: 6 }));
+            if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'burn', amount: 2 }));
           }
         }
       }
     }
   }
 
-  // Lit Beacons also burn the Shadow if they stand too close (< 3.5m)
+  // Lit Beacons deal mild burn if Shadow stands right on top of one (< 3.5m)
   if (isShadow) {
     player.burnSendTimer += dt;
-    if (player.burnSendTimer >= 0.45) {
+    if (player.burnSendTimer >= 0.8) {
       player.burnSendTimer = 0;
       for (const b of arena.beacons) {
         if (b.lit && player.pos.distanceTo(b.pos) < 3.5) {
-          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'burn', amount: 4 }));
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'burn', amount: 2 }));
           break;
         }
       }
