@@ -313,6 +313,92 @@ export function buildCombinedArena(scene) {
   addSmallHouse(-24, 24, 0);
   addSmallHouse(22, 24, 0);
 
+  // 4c. Graveyard & Stone Obelisk (South-Center: x = 0, z = 18)
+  const graveGroupX = 0;
+  const graveGroupZ = 18;
+  const obeliskY = getArenaHeight(graveGroupX, graveGroupZ);
+  const obelisk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.75, 5.2, 4), rockMat);
+  obelisk.position.set(graveGroupX, obeliskY + 2.5, graveGroupZ);
+  obelisk.rotation.y = Math.PI / 4;
+  arenaGroup.add(obelisk);
+  trunkColliders.push({ x: graveGroupX, z: graveGroupZ, radius: 0.7, topY: obeliskY + 5 });
+
+  const headstoneGeo = new THREE.BoxGeometry(0.75, 1.25, 0.22);
+  const headstoneCoords = [
+    [-4, 15], [-2, 14], [2, 15], [4, 14], [-5, 20], [-2.5, 22], [2.5, 21], [5, 20],
+  ];
+  headstoneCoords.forEach(([gx, gz], idx) => {
+    const gy = getArenaHeight(gx, gz);
+    const hs = new THREE.Mesh(headstoneGeo, rockMat);
+    hs.position.set(gx, gy + 0.55, gz);
+    hs.rotation.z = ((idx % 3) - 1) * 0.14;
+    hs.rotation.y = ((idx % 4) - 1.5) * 0.12;
+    arenaGroup.add(hs);
+    logColliders.push({ minX: gx - 0.4, maxX: gx + 0.4, minY: gy, maxY: gy + 1.2, minZ: gz - 0.2, maxZ: gz + 0.2 });
+  });
+
+  // 4d. Wooden Lookout Watchtower (South-West: x = -14, z = 26)
+  const wtX = -14;
+  const wtZ = 26;
+  const wtY = getArenaHeight(wtX, wtZ);
+  [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]].forEach(([ox, oz]) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 5.5, 6), woodMat);
+    leg.position.set(wtX + ox, wtY + 2.6, wtZ + oz);
+    arenaGroup.add(leg);
+    trunkColliders.push({ x: wtX + ox, z: wtZ + oz, radius: 0.25, topY: wtY + 5.5 });
+  });
+  const wtDeck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.25, 4.4), woodMat);
+  wtDeck.position.set(wtX, wtY + 4.8, wtZ);
+  const wtRoof = new THREE.Mesh(new THREE.ConeGeometry(3.6, 1.8, 4), rockMat);
+  wtRoof.position.set(wtX, wtY + 7.4, wtZ);
+  wtRoof.rotation.y = Math.PI / 4;
+  arenaGroup.add(wtDeck, wtRoof);
+
+  // 4e. Abandoned Campfire Rings & Wooden Crates/Barrels
+  const crateGeo = new THREE.BoxGeometry(1.1, 1.1, 1.1);
+  const crateCoords = [
+    [35, -3], [48, 4], [-20, -22], [24, 22], [-22, 22], [18, -26],
+  ];
+  crateCoords.forEach(([cx, cz], idx) => {
+    const cy = getArenaHeight(cx, cz);
+    const crate = new THREE.Mesh(crateGeo, woodMat);
+    crate.position.set(cx, cy + 0.55, cz);
+    crate.rotation.y = idx * 0.5;
+    arenaGroup.add(crate);
+    logColliders.push({ minX: cx - 0.55, maxX: cx + 0.55, minY: cy, maxY: cy + 1.1, minZ: cz - 0.55, maxZ: cz + 0.55 });
+  });
+
+  // Campfires with faint dying ember glow
+  const emberMat = new THREE.MeshBasicMaterial({ color: 0xffaa66 });
+  [[14, -18], [-12, -10]].forEach(([fx, fz]) => {
+    const fy = getArenaHeight(fx, fz);
+    for (let r = 0; r < 6; r++) {
+      const a = (r / 6) * Math.PI * 2;
+      const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), rockMat);
+      st.position.set(fx + Math.cos(a) * 0.65, fy + 0.1, fz + Math.sin(a) * 0.65);
+      arenaGroup.add(st);
+    }
+    const ember = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 6), emberMat);
+    ember.position.set(fx, fy + 0.12, fz);
+    const fireLight = new THREE.PointLight(0xffb070, 5.5, 10, 1.6);
+    fireLight.position.set(fx, fy + 0.6, fz);
+    arenaGroup.add(ember, fireLight);
+  });
+
+  // 4f. Old Trail Lantern Posts (guiding landmarks along paths)
+  const postGeo = new THREE.CylinderGeometry(0.08, 0.11, 3.2, 6);
+  const lampGeo = new THREE.BoxGeometry(0.28, 0.36, 0.28);
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x222428, roughness: 0.5, metalness: 0.7 });
+  [[-4, -28], [4, -10], [-14, 0], [16, 0], [4, 28]].forEach(([px, pz]) => {
+    const py = getArenaHeight(px, pz);
+    const post = new THREE.Mesh(postGeo, ironMat);
+    post.position.set(px, py + 1.6, pz);
+    const lamp = new THREE.Mesh(lampGeo, rockMat);
+    lamp.position.set(px, py + 3.2, pz);
+    arenaGroup.add(post, lamp);
+    trunkColliders.push({ x: px, z: pz, radius: 0.18, topY: py + 3.2 });
+  });
+
   // 5. Smooth Stones, Crossed Fern Shrubs & GPU Wind Grass
   const rockGeo = createOrganicRockGeo(0.55);
   const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, 90);

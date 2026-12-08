@@ -93,28 +93,117 @@ let matchOver = false;
 const remotePlayers = new Map(); // id -> { group, targetPos, targetYaw, role, flashlightSpot, flashTarget }
 const sonarRings = []; // anti-camp visual rings
 
-function createRemotePlayerMesh(role) {
+function createNameplateSprite(name) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.font = 'bold 26px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(0,0,0,0.65)';
+  ctx.fillRect(28, 12, 200, 38);
+  ctx.fillStyle = '#f2f4f8';
+  ctx.fillText(name || 'Player', 128, 39);
+  const tex = new THREE.CanvasTexture(c);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.scale.set(1.6, 0.4, 1);
+  sp.position.y = 2.35;
+  return sp;
+}
+
+function createRemotePlayerMesh(role, name = '') {
   const group = new THREE.Group();
   const isShadow = role === 'shadow';
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: isShadow ? 0x09090b : 0xd0d4dc,
-    roughness: 0.75,
+    color: isShadow ? 0x070709 : 0x262930,
+    roughness: isShadow ? 0.9 : 0.72,
     transparent: isShadow,
-    opacity: isShadow ? 0.85 : 1.0,
+    opacity: isShadow ? 0.88 : 1.0,
   });
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 1.5, 8), bodyMat);
-  body.position.y = 0.75;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), bodyMat);
-  head.position.y = 1.68;
-  group.add(body, head);
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: isShadow ? 0x18181c : 0xdbe0e8,
+    roughness: 0.45,
+    metalness: 0.2,
+  });
+
+  // Animated Legs
+  const legGeo = new THREE.CylinderGeometry(0.09, 0.08, 0.75, 6);
+  legGeo.translate(0, -0.37, 0);
+  const leftLeg = new THREE.Mesh(legGeo, bodyMat);
+  leftLeg.position.set(-0.14, 0.75, 0);
+  const rightLeg = new THREE.Mesh(legGeo, bodyMat);
+  rightLeg.position.set(0.14, 0.75, 0);
+  group.add(leftLeg, rightLeg);
 
   if (isShadow) {
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xe6e6e6 });
-    const eL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), eyeMat);
-    eL.position.set(-0.08, 1.72, -0.21);
-    const eR = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), eyeMat);
-    eR.position.set(0.08, 1.72, -0.21);
-    group.add(eL, eR);
+    // Creative Shadow: Jagged hunched silhouette + smoky shoulder spikes + long clawed arms + glowing eyes
+    const torso = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.25, 7), bodyMat);
+    torso.position.y = 1.25;
+    torso.rotation.x = 0.14;
+    const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), bodyMat);
+    head.position.set(0, 1.88, -0.06);
+
+    // Smoky dorsal spines
+    for (let s = 0; s < 3; s++) {
+      const spine = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.45, 5), trimMat);
+      spine.position.set(0, 1.45 + s * 0.18, 0.22);
+      spine.rotation.x = 0.75;
+      group.add(spine);
+    }
+
+    // Long clawed arms
+    const armGeo = new THREE.CylinderGeometry(0.06, 0.03, 0.95, 5);
+    const armL = new THREE.Mesh(armGeo, bodyMat);
+    armL.position.set(-0.36, 1.35, -0.18);
+    armL.rotation.set(0.65, 0, 0.2);
+    const armR = new THREE.Mesh(armGeo, bodyMat);
+    armR.position.set(0.36, 1.35, -0.18);
+    armR.rotation.set(0.65, 0, -0.2);
+
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const eL = new THREE.Mesh(new THREE.SphereGeometry(0.036, 6, 6), eyeMat);
+    eL.position.set(-0.08, 1.9, -0.26);
+    const eR = new THREE.Mesh(new THREE.SphereGeometry(0.036, 6, 6), eyeMat);
+    eR.position.set(0.08, 1.9, -0.26);
+    group.add(torso, head, armL, armR, eL, eR);
+  } else {
+    // Creative Seeker: Cloaked Lantern Warden (trenchcoat + cape + wide hunter hat + shoulder pads + held 3D flashlight)
+    const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 1.05, 8), bodyMat);
+    coat.position.y = 1.08;
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.06, 6, 10), trimMat);
+    scarf.rotation.x = Math.PI / 2;
+    scarf.position.y = 1.56;
+
+    // Shoulder pauldrons
+    const padGeo = new THREE.SphereGeometry(0.14, 6, 6);
+    const padL = new THREE.Mesh(padGeo, trimMat);
+    padL.position.set(-0.3, 1.48, 0);
+    const padR = new THREE.Mesh(padGeo, trimMat);
+    padR.position.set(0.3, 1.48, 0);
+
+    // Head + Wide-brimmed Hunter Hat
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 8, 8), trimMat);
+    head.position.y = 1.76;
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.04, 10), bodyMat);
+    brim.position.y = 1.88;
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.28, 8), bodyMat);
+    crown.position.y = 2.02;
+
+    // Right Arm + 3D Flashlight Torch
+    const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.55, 6), bodyMat);
+    armR.position.set(0.28, 1.32, -0.22);
+    armR.rotation.x = Math.PI / 2.2;
+    const torch = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.28, 6), trimMat);
+    torch.position.set(0.28, 1.32, -0.5);
+    torch.rotation.x = Math.PI / 2;
+    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfff8dd }));
+    lens.position.set(0.28, 1.32, -0.64);
+
+    group.add(coat, scarf, padL, padR, head, brim, crown, armR, torch, lens);
+  }
+
+  if (name) {
+    group.add(createNameplateSprite(name));
   }
 
   let spot = null;
@@ -132,6 +221,8 @@ function createRemotePlayerMesh(role) {
     group,
     role,
     bodyMat,
+    leftLeg,
+    rightLeg,
     flashlightSpot: spot,
     flashTarget: target,
     targetPos: new THREE.Vector3(),
@@ -304,7 +395,7 @@ function setupSocketHandlers() {
 
       for (const p of msg.players) {
         if (p.id !== myId && !remotePlayers.has(p.id)) {
-          const rp = createRemotePlayerMesh(p.role);
+          const rp = createRemotePlayerMesh(p.role, p.name);
           rp.group.position.set(p.x, p.y, p.z);
           rp.targetPos.set(p.x, p.y, p.z);
           remotePlayers.set(p.id, rp);
@@ -319,7 +410,7 @@ function setupSocketHandlers() {
     } else if (msg.type === 'player_join') {
       const p = msg.player;
       if (p.id !== myId && !remotePlayers.has(p.id)) {
-        const rp = createRemotePlayerMesh(p.role);
+        const rp = createRemotePlayerMesh(p.role, p.name);
         rp.group.position.set(p.x, p.y, p.z);
         rp.targetPos.set(p.x, p.y, p.z);
         remotePlayers.set(p.id, rp);
@@ -943,10 +1034,16 @@ function animate(now) {
     b.core.rotation.y += dt * 1.4;
   }
 
-  // Interpolate remote players
+  // Interpolate remote players + walking leg swing
   for (const [, rp] of remotePlayers) {
+    const moveDist = rp.group.position.distanceTo(rp.targetPos);
     rp.group.position.lerp(rp.targetPos, Math.min(1, 14 * dt));
     rp.group.rotation.y = rp.targetYaw;
+    if (rp.leftLeg && rp.rightLeg) {
+      const swing = moveDist > 0.03 ? Math.sin(now * 0.015) * 0.55 : 0;
+      rp.leftLeg.rotation.x = swing;
+      rp.rightLeg.rotation.x = -swing;
+    }
     if (rp.flashlightSpot && rp.flashTarget) {
       rp.flashlightSpot.intensity = rp.flashlightOn ? 24.0 : 0.0;
       const fwd = new THREE.Vector3(-Math.sin(rp.targetYaw), 0, -Math.cos(rp.targetYaw));
