@@ -1,0 +1,33 @@
+name: Security & Syntax Check
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify server.js syntax
+        run: node --check server.js
+      - name: Verify ES module syntax
+        run: |
+          for f in src/*.js; do
+            echo "Checking $f"
+            node --input-type=module --check < "$f"
+          done
+      - name: Block suspicious eval/exec patterns in PRs
+        run: |
+          if grep -rnE "child_process|eval\(|new Function\(" server.js src/; then
+            echo "Unsafe dynamic execution detected!"
+            exit 1
+          fi
