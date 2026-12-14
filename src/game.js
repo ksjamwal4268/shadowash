@@ -54,11 +54,41 @@ const mobSlideBtn = document.getElementById('mob-slide');
 const mobSkillBtn = document.getElementById('mob-skill');
 const mobQBtn = document.getElementById('mob-q');
 
+const settingsToggle = document.getElementById('settings-toggle');
+const settingsBody = document.getElementById('settings-body');
+const optSens = document.getElementById('opt-sens');
+const optSensVal = document.getElementById('opt-sens-val');
+const optFov = document.getElementById('opt-fov');
+const optFovVal = document.getElementById('opt-fov-val');
+const optQuality = document.getElementById('opt-quality');
+const optInvert = document.getElementById('opt-invert');
+
 const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
+// --- Player Options (persisted) ---
+const DEFAULTS = { sensitivity: 1.0, fov: 82, quality: 'auto', invertY: false, hudScale: 1.0 };
+function loadOptions() {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('shadowash_options') || '{}') };
+  } catch { return { ...DEFAULTS }; }
+}
+const options = loadOptions();
+function saveOptions() {
+  try { localStorage.setItem('shadowash_options', JSON.stringify(options)); } catch {}
+}
+
+/** Resolves 'auto' to a real tier: caps at 1x pixel ratio, halves on touch/low-RAM devices. */
+function effectiveQuality() {
+  if (options.quality !== 'auto') return options.quality;
+  const mem = navigator.deviceMemory || 4;
+  if (isTouchDevice || mem <= 2) return 'low';
+  return 'high';
+}
+const qualityTier = effectiveQuality();
+
 // --- Renderer & Scene (Low-RAM 60 FPS) ---
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: qualityTier === 'high', powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityTier === 'high' ? 1.0 : 0.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -67,7 +97,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x090b0f);
 scene.fog = new THREE.FogExp2(0x090b0f, 0.044);
 
-const camera = new THREE.PerspectiveCamera(82, window.innerWidth / window.innerHeight, 0.1, 145);
+const camera = new THREE.PerspectiveCamera(options.fov, window.innerWidth / window.innerHeight, 0.1, 145);
 camera.rotation.order = 'YXZ';
 
 const hemiLight = new THREE.HemisphereLight(0x7d8a9e, 0x121418, 0.45);
@@ -90,7 +120,7 @@ const playerAura = new THREE.PointLight(0xbcc8dc, 2.2, 6.5, 1.5);
 scene.add(playerAura);
 
 // --- Combined Compact Arena ---
-const arena = buildCombinedArena(scene);
+const arena = buildCombinedArena(scene, qualityTier);
 
 // --- Multiplayer State ---
 let ws = null;
@@ -257,6 +287,24 @@ function spawnSonarRing(x, y, z) {
   ring.position.set(x, y + 0.15, z);
   scene.add(ring);
   sonarRings.push({ mesh: ring, life: 1.0 });
+}
+
+/**
+ * Picks the spawn point farthest from the Shadow (or map center when unknown),
+ * sampled on a ring so Seekers never respawn into the Shadow's face.
+ */
+function pickSafestSpawn(shadowPos) {
+  const anchor = shadowPos || new THREE.Vector3(0, 0, 0);
+  let best = { x: 0, z: 44, dist: -1 };
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2;
+    const radius = 38 + (i % 3) * 8;
+    const x = Math.max(-58, Math.min(58, anchor.x + Math.cos(angle) * radius));
+    const z = Math.max(-58, Math.min(58, anchor.z + Math.sin(angle) * radius));
+    const d = Math.hypot(x - anchor.x, z - anchor.z);
+    if (d > best.dist) best = { x, z, dist: d };
+  }
+  return best;
 }
 
 // --- Player Physics State ---
@@ -560,7 +608,10 @@ function setupSocketHandlers() {
     } else if (msg.type === 'seeker_respawn') {
       if (msg.targetId === myId && !matchOver) {
         player.health = 100;
-        player.pos.set((Math.random() - 0.5) * 6, getArenaHeight(0, 44), 44);
+        // Respawn at a safe spot away from the Shadow instead of a fixed corner.
+        const shadowRp = [...remotePlayers.values()].find((rp) => rp.role === 'shadow');
+        const spawnPos = pickSafestSpawn(shadowRp ? shadowRp.group.position : null);
+        player.pos.set(spawnPos.x, getArenaHeight(spawnPos.x, spawnPos.z), spawnPos.z);
         player.vel.set(0, 0, 0);
         showNarration('Respawned! Find the Shadow or light the Beacons!', 2500);
       }
@@ -738,6 +789,56 @@ if (refreshRoomsBtn) {
   refreshRoomsBtn.addEventListener('click', refreshPublicRooms);
 }
 
+// --- Settings UI wiring ---
+if (settingsToggle && settingsBody) {
+  settingsToggle.addEventListener('click', () => {
+    const isHidden = settingsBody.classList.toggle('hidden');
+    settingsToggle.textContent = isHidden ? '⚙ SETTINGS' : '✕ CLOSE SETTINGS';
+  });
+}
+function syncSettingsUI() {
+  if (optSens) {
+    optSens.value = String(options.sensitivity);
+    optSensVal.textContent = `${options.sensitivity.toFixed(1)}×`;
+  }
+  if (optFov) {
+    optFov.value = String(options.fov);
+    optFovVal.textContent = `${options.fov}°`;
+  }
+  if (optQuality) optQuality.value = options.quality;
+  if (optInvert) optInvert.checked = !!options.invertY;
+}
+if (optSens) {
+  optSens.addEventListener('input', () => {
+    options.sensitivity = parseFloat(optSens.value) || 1.0;
+    optSensVal.textContent = `${options.sensitivity.toFixed(1)}×`;
+    saveOptions();
+  });
+}
+if (optFov) {
+  optFov.addEventListener('input', () => {
+    options.fov = parseInt(optFov.value, 10) || 82;
+    optFovVal.textContent = `${options.fov}°`;
+    camera.fov = options.fov;
+    camera.updateProjectionMatrix();
+    saveOptions();
+  });
+}
+if (optQuality) {
+  optQuality.addEventListener('change', () => {
+    options.quality = optQuality.value;
+    saveOptions();
+    showNarration('Graphics quality saved. Reload to apply.', 2600);
+  });
+}
+if (optInvert) {
+  optInvert.addEventListener('change', () => {
+    options.invertY = optInvert.checked;
+    saveOptions();
+  });
+}
+syncSettingsUI();
+
 // --- Collision & Movement ---
 function getPlayerBox(pos, height) {
   return {
@@ -746,7 +847,7 @@ function getPlayerBox(pos, height) {
     minY: pos.y,
     maxY: pos.y + height,
     minZ: pos.z - PLAYER_RADIUS,
-    maxZ: pos.z + height,
+    maxZ: pos.z + PLAYER_RADIUS, // was 'height': a real tunneling bug letting you clip into walls sideways
   };
 }
 
@@ -784,12 +885,15 @@ function stepPhysics(dt, now) {
   const horizSpd = Math.hypot(player.vel.x, player.vel.z);
   if (wantsDuck && !player.ducking) {
     player.ducking = true;
-    if (player.grounded && horizSpd > 6.5 && !player.exhausted) {
+    if (player.grounded && horizSpd > 5.5 && !player.exhausted) {
       player.sliding = true;
       player.slideTimer = 0.6;
       player.slideDir.set(player.vel.x, 0, player.vel.z).normalize();
-      player.vel.x = player.slideDir.x * 14.5;
-      player.vel.z = player.slideDir.z * 14.5;
+      // Boost is capped below sprint speed: slide is for tight corners and low
+      // stamina, not a strictly faster alternative to sprinting.
+      const boost = Math.min(11.5, Math.max(8.5, horizSpd * 1.15));
+      player.vel.x = player.slideDir.x * boost;
+      player.vel.z = player.slideDir.z * boost;
       sfx.slide();
     }
   } else if (!wantsDuck && player.ducking && canStandUp()) {
@@ -807,10 +911,10 @@ function stepPhysics(dt, now) {
   // Stamina
   const wantsSprint = (keys.has('ShiftLeft') || keys.has('ShiftRight') || touchState.sprint) && isMoving && !player.ducking;
   if (wantsSprint && !player.exhausted) {
-    player.stamina = Math.max(0, player.stamina - 26 * dt);
+    player.stamina = Math.max(0, player.stamina - 20 * dt);
     if (player.stamina <= 0) player.exhausted = true;
   } else {
-    player.stamina = Math.min(100, player.stamina + (isMoving ? 12 : 22) * dt);
+    player.stamina = Math.min(100, player.stamina + (isMoving ? 15 : 26) * dt);
     if (player.exhausted && player.stamina >= 28) player.exhausted = false;
   }
 
@@ -849,24 +953,59 @@ function stepPhysics(dt, now) {
 
   if (player.jumpBuffer > 0) {
     if (player.coyoteTimer > 0 && (!player.ducking || player.sliding)) {
+      // Preserve horizontal momentum on jump so slide-jump and run-jump feel fluid.
+      const jumpVX = player.vel.x;
+      const jumpVZ = player.vel.z;
       player.vel.y = 9.8;
       player.grounded = false;
       player.coyoteTimer = 0;
       player.jumpBuffer = 0;
       player.sliding = false;
       if (canStandUp()) player.ducking = false;
+      player.vel.x = jumpVX;
+      player.vel.z = jumpVZ;
       sfx.jump();
     } else if (!player.grounded) {
+      // Wall-kick: works on trees AND vertical walls, always pushes AWAY from the surface.
+      let kicked = false;
       for (const tr of arena.trunkColliders) {
         const d = Math.hypot(player.pos.x - tr.x, player.pos.z - tr.z);
-        if (d < tr.radius + PLAYER_RADIUS + 0.65) {
+        if (d < tr.radius + PLAYER_RADIUS + 0.55) {
           player.vel.y = 9.2;
           player.vel.x += ((player.pos.x - tr.x) / Math.max(0.01, d)) * 6.5;
           player.vel.z += ((player.pos.z - tr.z) / Math.max(0.01, d)) * 6.5;
-          player.jumpBuffer = 0;
-          sfx.wallKick();
+          kicked = true;
           break;
         }
+      }
+      if (!kicked) {
+        // Wall-kick off any collider that's tall enough to feel like a wall.
+        const kickBox = getPlayerBox(player.pos, height);
+        for (const c of arena.logColliders) {
+          const isWall = c.maxY - c.minY >= 1.4;
+          if (isWall && overlaps(kickBox, c)) {
+            // Find the closest face and push outward from it.
+            const pushLeft = kickBox.maxX - c.minX;
+            const pushRight = c.maxX - kickBox.minX;
+            const pushFront = kickBox.maxZ - c.minZ;
+            const pushBack = c.maxZ - kickBox.minZ;
+            const minPush = Math.min(pushLeft, pushRight, pushFront, pushBack);
+            let kx = 0, kz = 0;
+            if (minPush === pushLeft) kx = -10;
+            else if (minPush === pushRight) kx = 10;
+            else if (minPush === pushFront) kz = -10;
+            else kz = 10;
+            player.vel.y = 9.4;
+            player.vel.x += kx;
+            player.vel.z += kz;
+            kicked = true;
+            break;
+          }
+        }
+      }
+      if (kicked) {
+        player.jumpBuffer = 0;
+        sfx.wallKick();
       }
     }
   }
@@ -896,7 +1035,19 @@ function stepPhysics(dt, now) {
   for (const c of arena.logColliders) {
     if (overlaps(box, c)) {
       const obsHeight = c.maxY - c.minY;
+      // Land on top of low obstacles when falling.
       if (!player.grounded && obsHeight <= 1.2 && c.maxY - player.pos.y <= 0.5 && c.maxY - player.pos.y > 0) {
+        player.pos.y = c.maxY;
+      } else if (player.pos.y + height - c.minY < 0.22) {
+        // Ceiling: head hits the underside of something, stop upward motion.
+        player.pos.y = c.minY - height - 0.01;
+        if (player.vel.y > 0) player.vel.y = 0;
+      } else if (
+        player.grounded && player.vel.y <= 0 &&
+        c.maxY > player.pos.y && c.maxY - player.pos.y <= 0.42
+      ) {
+        // Step-up: walk smoothly over curbs, stones and low ledges instead of being
+        // blocked by them. Keeps stairs and the bridge walkable while moving.
         player.pos.y = c.maxY;
       } else {
         const pushLeft = box.maxX - c.minX;
@@ -1187,8 +1338,8 @@ if (touchLookZone) {
         const dy = t.clientY - lastY;
         lastX = t.clientX;
         lastY = t.clientY;
-        player.yaw -= dx * 0.0045;
-        player.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, player.pitch - dy * 0.0045));
+        player.yaw -= dx * 0.0045 * options.sensitivity;
+        player.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, player.pitch - dy * 0.0045 * options.sensitivity * (options.invertY ? -1 : 1)));
       }
     }
   }, { passive: false });
@@ -1249,8 +1400,9 @@ if (mobQBtn) {
 
 document.addEventListener('mousemove', (e) => {
   if (!isPlaying) return;
-  player.yaw -= e.movementX * 0.002;
-  player.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, player.pitch - e.movementY * 0.002));
+  player.yaw -= e.movementX * 0.002 * options.sensitivity;
+  const pitchDelta = e.movementY * 0.002 * options.sensitivity * (options.invertY ? -1 : 1);
+  player.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, player.pitch - pitchDelta));
 });
 
 window.addEventListener('mousedown', (e) => {

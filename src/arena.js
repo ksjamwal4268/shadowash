@@ -68,7 +68,8 @@ function createMistShaderMat() {
   return { mistUniforms, mistMat };
 }
 
-export function buildCombinedArena(scene) {
+export function buildCombinedArena(scene, quality = 'high') {
+  const lowTier = quality === 'low';
   const arenaGroup = new THREE.Group();
   scene.add(arenaGroup);
 
@@ -598,7 +599,7 @@ export function buildCombinedArena(scene) {
       #endif`
     );
   };
-  const grassCount = 1600;
+  const grassCount = lowTier ? 700 : 1600;
   const bladeGeo = new THREE.PlaneGeometry(0.14, 0.68, 1, 2);
   bladeGeo.translate(0, 0.34, 0);
   const grassInst = new THREE.InstancedMesh(bladeGeo, grassMat, grassCount);
@@ -617,7 +618,8 @@ export function buildCombinedArena(scene) {
   const { mistUniforms, mistMat } = createMistShaderMat();
   const mistGeo = new THREE.PlaneGeometry(14, 5.5);
   const mistSprites = [];
-  for (let i = 0; i < 30; i++) {
+  const mistCount = lowTier ? 12 : 30;
+  for (let i = 0; i < mistCount; i++) {
     const sp = new THREE.Mesh(mistGeo, mistMat);
     const mx = (Math.random() - 0.5) * 95;
     const mz = (Math.random() - 0.5) * 95;

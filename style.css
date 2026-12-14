@@ -706,3 +706,80 @@ h1 {
   margin-right: 4px;
   font-size: 10px;
 }
+
+/* --- Settings Panel --- */
+#settings-box {
+  margin-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 12px;
+  text-align: left;
+}
+
+#settings-toggle {
+  background: none;
+  border: none;
+  color: #828892;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  padding: 4px 0;
+  font-family: inherit;
+}
+
+#settings-toggle:hover { color: #eceff4; }
+
+#settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: #b7bcc5;
+  letter-spacing: 0.05em;
+}
+
+.setting-row label {
+  flex: 0 0 120px;
+  text-transform: uppercase;
+  font-size: 10px;
+}
+
+.setting-row input[type="range"] {
+  flex: 1;
+  accent-color: #eceff4;
+  height: 3px;
+}
+
+.setting-row select {
+  flex: 1;
+  background: rgba(0, 0, 0, 0.4);
+  color: #eceff4;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+  padding: 5px 7px;
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.setting-row input[type="checkbox"] {
+  accent-color: #eceff4;
+  width: 16px;
+  height: 16px;
+}
+
+.setting-val {
+  flex: 0 0 44px;
+  text-align: right;
+  color: #eceff4;
+  font-variant-numeric: tabular-nums;
+}

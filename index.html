@@ -152,6 +152,35 @@
       <!-- Resume / Play Again button (shown only when paused or match ends) -->
       <button id="start-btn" class="primary-btn hidden">RESUME</button>
 
+      <!-- Settings (always available in lobby & pause menu) -->
+      <div id="settings-box">
+        <button id="settings-toggle" class="link-btn" type="button">⚙ SETTINGS</button>
+        <div id="settings-body" class="hidden">
+          <div class="setting-row">
+            <label for="opt-sens">Look Sensitivity</label>
+            <input id="opt-sens" type="range" min="0.4" max="2.4" step="0.1" />
+            <span id="opt-sens-val" class="setting-val">1.0×</span>
+          </div>
+          <div class="setting-row">
+            <label for="opt-fov">Field of View</label>
+            <input id="opt-fov" type="range" min="60" max="110" step="5" />
+            <span id="opt-fov-val" class="setting-val">82°</span>
+          </div>
+          <div class="setting-row">
+            <label for="opt-quality">Graphics Quality</label>
+            <select id="opt-quality">
+              <option value="auto">AUTO (detect)</option>
+              <option value="high">HIGH</option>
+              <option value="low">LOW (low-RAM / old phones)</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <label for="opt-invert">Invert Look Y</label>
+            <input id="opt-invert" type="checkbox" />
+          </div>
+        </div>
+      </div>
+
       <div class="controls-hint">
         <span><strong>SEEKER</strong> [F] Flashlight · [Click] Light 10 Beacons · Survive 5m</span>
         <span><strong>SHADOW</strong> [Click] Strike &amp; Defuse Beacons · [E] Dash · [Q] Blackout</span>
