@@ -540,6 +540,88 @@ export function buildCombinedArena(scene, quality = 'high') {
 
   // 5. Smooth Stones, Crossed Fern Shrubs & GPU Wind Grass
   const rockGeo = createOrganicRockGeo(0.55);
+
+  // 4i. Ruined Windmill with animated blades (North-East: x = 38, z = -34)
+  const wmX = 38;
+  const wmZ = -34;
+  const wmY = getArenaHeight(wmX, wmZ);
+  const millTower = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.4, 9.0, 8), rockMat);
+  millTower.position.set(wmX, wmY + 4.5, wmZ);
+  arenaGroup.add(millTower);
+  trunkColliders.push({ x: wmX, z: wmZ, radius: 2.2, topY: wmY + 9 });
+  const millRoof = new THREE.Mesh(new THREE.ConeGeometry(2.2, 2.0, 8), woodMat);
+  millRoof.position.set(wmX, wmY + 10.0, wmZ);
+  arenaGroup.add(millRoof);
+  // Blade hub spins slowly for life; blades are thin boxes with plank texture
+  const bladeHub = new THREE.Group();
+  bladeHub.position.set(wmX, wmY + 7.6, wmZ + 2.05);
+  for (let b = 0; b < 4; b++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.5, 5.2, 0.08), woodMat);
+    blade.position.y = 2.6;
+    blade.rotation.z = (b / 4) * Math.PI * 2;
+    const holder = new THREE.Group();
+    holder.add(blade);
+    holder.rotation.z = (b / 4) * Math.PI * 2;
+    bladeHub.add(holder);
+  }
+  arenaGroup.add(bladeHub);
+
+  // 4j. Abandoned Market Square: stall canopies + stone plaza (South-East: x = 34, z = 30)
+  const mkX = 34;
+  const mkZ = 30;
+  const mkY = getArenaHeight(mkX, mkZ);
+  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.6, 0.22, 12), rockMat);
+  plaza.position.set(mkX, mkY + 0.08, mkZ);
+  arenaGroup.add(plaza);
+  const clothMat = new THREE.MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.9, side: THREE.DoubleSide });
+  [[0, -4, 0.2], [4, 0, -0.4], [0, 4, 0.1], [-4, 0, 0.5]].forEach(([ox, oz, rot], i) => {
+    const sx = mkX + ox;
+    const sz = mkZ + oz;
+    const sy = getArenaHeight(sx, sz);
+    const stall = new THREE.Group();
+    stall.position.set(sx, sy, sz);
+    stall.rotation.y = rot;
+    // Four corner posts
+    [[-1.1, -0.9], [1.1, -0.9], [-1.1, 0.9], [1.1, 0.9]].forEach(([px, pz]) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.3, 6), woodMat);
+      post.position.set(px, 1.15, pz);
+      stall.add(post);
+    });
+    // Slanted canopy
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.08, 2.3), clothMat);
+    canopy.position.y = 2.4;
+    canopy.rotation.x = 0.14;
+    stall.add(canopy);
+    // Counter table
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 1.1), woodMat);
+    counter.position.set(0, 0.85, 0.25);
+    stall.add(counter);
+    arenaGroup.add(stall);
+    if (i % 2 === 0) {
+      logColliders.push({ minX: sx - 1.2, maxX: sx + 1.2, minY: sy, maxY: sy + 0.95, minZ: sz - 0.2, maxZ: sz + 0.75 });
+    }
+  });
+
+  // 4k. Old Lake Dock: wooden pier + mooring posts (West lake edge: x = -36, z = 4)
+  const dockX = -36;
+  const dockZ = 4;
+  const dockY = waterLevel + 0.35;
+  const dockDeck = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.16, 10.0), woodMat);
+  dockDeck.position.set(dockX, dockY, dockZ);
+  arenaGroup.add(dockDeck);
+  logColliders.push({ minX: dockX - 1.1, maxX: dockX + 1.1, minY: dockY - 0.1, maxY: dockY + 0.08, minZ: dockZ - 5, maxZ: dockZ + 5 });
+  for (let dp = -4; dp <= 4; dp += 2) {
+    [-0.95, 0.95].forEach((side) => {
+      const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.8, 6), woodMat);
+      pile.position.set(dockX + side, dockY - 0.5, dockZ + dp);
+      arenaGroup.add(pile);
+    });
+  }
+  // Small moored raft at the dock end
+  const raft = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.14, 2.4), woodMat);
+  raft.position.set(dockX + 2.2, waterLevel + 0.12, dockZ + 4.2);
+  arenaGroup.add(raft);
+  logColliders.push({ minX: dockX + 1.3, maxX: dockX + 3.1, minY: waterLevel, maxY: waterLevel + 0.2, minZ: dockZ + 3.0, maxZ: dockZ + 5.4 });
   const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, 90);
   const d = new THREE.Object3D();
   for (let i = 0; i < 90; i++) {
@@ -669,5 +751,6 @@ export function buildCombinedArena(scene, quality = 'high') {
     mistUniforms,
     mistSprites,
     beacons,
+    windmillBlades: bladeHub,
   };
 }

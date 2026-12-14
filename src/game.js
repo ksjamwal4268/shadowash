@@ -1513,6 +1513,11 @@ function animate(now) {
     b.core.rotation.y += dt * 1.4;
   }
 
+  // Windmill blades turn slowly in the wind
+  if (arena.windmillBlades) {
+    arena.windmillBlades.rotation.z += dt * 0.45;
+  }
+
   // Interpolate remote players + walking leg swing
   for (const [, rp] of remotePlayers) {
     const moveDist = rp.group.position.distanceTo(rp.targetPos);
