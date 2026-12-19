@@ -77,47 +77,52 @@ export function buildCombinedArena(scene, quality = 'high') {
   const groundMaps = createGroundTextures();
   groundMaps.map.repeat.set(24, 24);
   groundMaps.normalMap.repeat.set(24, 24);
-  const stoneTex = createStoneTexture();
-  stoneTex.repeat.set(8, 8);
+  const stoneMaps = createStoneTexture();
+  stoneMaps.map.repeat.set(8, 8);
+  stoneMaps.normalMap.repeat.set(8, 8);
   const woodMaps = createWoodPlankTextures();
 
   const groundMat = new THREE.MeshStandardMaterial({
     map: groundMaps.map,
     normalMap: groundMaps.normalMap,
-    normalScale: new THREE.Vector2(1.35, 1.35),
-    color: 0x5c6066,
-    roughness: 0.76,
-    metalness: 0.08,
+    normalScale: new THREE.Vector2(1.5, 1.5),
+    color: 0x6e747c,
+    roughness: 0.72,
+    metalness: 0.06,
   });
   const barkMat = new THREE.MeshStandardMaterial({
     map: barkMaps.map,
     normalMap: barkMaps.normalMap,
-    normalScale: new THREE.Vector2(1.3, 1.3),
-    color: 0x767676,
-    roughness: 0.88,
+    normalScale: new THREE.Vector2(1.5, 1.5),
+    color: 0x868482,
+    roughness: 0.84,
   });
   const shinyBarkMat = new THREE.MeshStandardMaterial({
     map: barkMaps.map,
     normalMap: barkMaps.normalMap,
-    color: 0xe0e0e0,
+    color: 0xe6e8ec,
     roughness: 0.28,
     metalness: 0.16,
   });
   const twigMat = new THREE.MeshStandardMaterial({
-    color: 0x2c2f33,
-    roughness: 0.9,
+    color: 0x383c42,
+    roughness: 0.88,
     side: THREE.DoubleSide,
   });
   const rockMat = new THREE.MeshStandardMaterial({
-    map: stoneTex,
-    color: 0x585c62,
-    roughness: 0.82,
+    map: stoneMaps.map,
+    normalMap: stoneMaps.normalMap,
+    normalScale: new THREE.Vector2(1.4, 1.4),
+    color: 0x767c84,
+    roughness: 0.76,
+    metalness: 0.08,
   });
   const woodMat = new THREE.MeshStandardMaterial({
     map: woodMaps.map,
     normalMap: woodMaps.normalMap,
-    color: 0x6b645c,
-    roughness: 0.88,
+    normalScale: new THREE.Vector2(1.35, 1.35),
+    color: 0x847a70,
+    roughness: 0.8,
   });
 
   // 1. Large 140x140 Combined World Floor

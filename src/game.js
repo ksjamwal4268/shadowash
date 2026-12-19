@@ -93,22 +93,22 @@ const qualityTier = resolveQualityTier(options.quality, isTouchDevice);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: qualityTier !== 'low', powerPreference: 'high-performance' });
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x090b0f);
-scene.fog = new THREE.FogExp2(0x090b0f, 0.036);
+scene.background = new THREE.Color(0x0c111a);
+scene.fog = new THREE.FogExp2(0x0c111a, 0.024);
 
 const camera = new THREE.PerspectiveCamera(options.fov, window.innerWidth / window.innerHeight, 0.1, 165);
 camera.rotation.order = 'YXZ';
 
-const hemiLight = new THREE.HemisphereLight(0x7d8a9e, 0x121418, 0.52);
+const hemiLight = new THREE.HemisphereLight(0x9cb2cf, 0x1d232e, 0.88);
 scene.add(hemiLight);
 
 // Cold moonlit rim light for crisp tree & rock depth + shadows
-const moonRim = new THREE.DirectionalLight(0xc2d2eb, 0.55);
+const moonRim = new THREE.DirectionalLight(0xd6e4ff, 0.95);
 moonRim.position.set(35, 60, -40);
 scene.add(moonRim);
 
 // Seeker Flashlight (SpotLight attached to camera)
-const flashlight = new THREE.SpotLight(0xfff8ee, 36.0, 32.0, Math.PI / 6.5, 0.45, 1.3);
+const flashlight = new THREE.SpotLight(0xfff8ee, 54.0, 38.0, Math.PI / 6.0, 0.45, 1.2);
 const flashTarget = new THREE.Object3D();
 scene.add(flashlight);
 scene.add(flashTarget);
@@ -462,11 +462,11 @@ function resetLocalPlayer() {
 
   if (myRole === 'shadow') {
     // Shadow gets clear night-vision across the map (Castle, River, Cave, Seekers)
-    scene.fog.density = 0.021;
-    hemiLight.intensity = 0.95;
-    moonRim.intensity = 0.65;
-    playerAura.intensity = 12.0;
-    playerAura.distance = 28.0;
+    scene.fog.density = 0.016;
+    hemiLight.intensity = 1.25;
+    moonRim.intensity = 1.05;
+    playerAura.intensity = 14.0;
+    playerAura.distance = 32.0;
     player.pos.set(0, getArenaHeight(0, -42), -42);
     player.yaw = Math.PI;
     roleHintEl.textContent = '[Click] Strike · [E] Sabotage / Dash · [Q] Blackout · [V] TPP/FPP';
@@ -476,12 +476,12 @@ function resetLocalPlayer() {
     if (mobGrenadeBtn) mobGrenadeBtn.classList.add('hidden');
     if (mobQBtn) mobQBtn.classList.remove('hidden');
   } else {
-    // Seekers rely on their Flashlight & Pulse Carbine in the dark
-    scene.fog.density = 0.036;
-    hemiLight.intensity = 0.35;
-    moonRim.intensity = 0.45;
-    playerAura.intensity = 0.9;
-    playerAura.distance = 5.0;
+    // Seekers rely on their Flashlight & UV Wards in the moonlit forest
+    scene.fog.density = 0.024;
+    hemiLight.intensity = 0.72;
+    moonRim.intensity = 0.88;
+    playerAura.intensity = 2.6;
+    playerAura.distance = 8.5;
     player.pos.set((Math.random() - 0.5) * 6, getArenaHeight(0, 44), 44);
     player.yaw = 0;
     roleHintEl.textContent = '[Click] Lantern Bash · [E] Task · [F] Flash · [G] UV Ward · [V] TPP/FPP';
@@ -1224,8 +1224,8 @@ function hasLineOfSight(from, to) {
   // Blackout flicker & Flashlight placement
   if (blackoutTimer > 0) blackoutTimer = Math.max(0, blackoutTimer - dt);
   const flashActive = !isShadow && player.flashlightOn && player.battery > 0 && (blackoutTimer <= 0 || Math.random() > 0.65);
-  flashlight.intensity = flashActive ? 36.0 : 0.0;
-  playerAura.intensity = isShadow ? 12.0 : 0.8;
+  flashlight.intensity = flashActive ? 54.0 : 0.0;
+  playerAura.intensity = isShadow ? 14.0 : 2.6;
 
   // Fade overlays
   if (player.bloodIntensity > 0) {

@@ -41,18 +41,18 @@ const HorrorGradeShader = {
       float b = texture2D(tDiffuse, vUv - offset).b;
       vec3 col = vec3(r, g, b);
 
-      // Cold desaturated horror grade + subtle S-curve contrast
+      // Cold desaturated horror grade + gentle contrast
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(col, vec3(luma * 0.92, luma * 0.98, luma * 1.08), 0.22);
-      col = smoothstep(0.015, 0.985, col);
+      col = mix(col, vec3(luma * 0.94, luma * 0.99, luma * 1.07), 0.18);
+      col = smoothstep(0.002, 0.995, col);
 
       // Film grain
       float noise = (rand(vUv + fract(uTime)) - 0.5) * uGrain;
       col += noise;
 
-      // Atmospheric horror vignette
-      float vig = smoothstep(0.95, 0.28, dist);
-      col *= mix(0.45, 1.0, vig);
+      // Soft atmospheric vignette (preserves edge visibility)
+      float vig = smoothstep(0.98, 0.28, dist);
+      col *= mix(0.68, 1.0, vig);
 
       gl_FragColor = vec4(col, 1.0);
     }
@@ -83,7 +83,7 @@ export function setupGraphics(renderer, scene, camera, moonRim, tier, flashlight
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.dpr));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.38;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   renderer.shadowMap.enabled = cfg.shadows;
