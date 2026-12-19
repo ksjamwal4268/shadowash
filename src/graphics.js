@@ -93,8 +93,8 @@ export function setupGraphics(renderer, scene, camera, moonRim, tier, flashlight
     moonRim.castShadow = true;
     moonRim.shadow.mapSize.set(cfg.shadowSize, cfg.shadowSize);
     moonRim.shadow.camera.near = 5;
-    moonRim.shadow.camera.far = 160;
-    const d = 68;
+    moonRim.shadow.camera.far = 220;
+    const d = 105;
     moonRim.shadow.camera.left = -d;
     moonRim.shadow.camera.right = d;
     moonRim.shadow.camera.top = d;
@@ -103,7 +103,7 @@ export function setupGraphics(renderer, scene, camera, moonRim, tier, flashlight
   }
 
   // Atmospheric Sky Dome + Moon + Stars
-  const skyGeo = new THREE.SphereGeometry(138, 24, 16);
+  const skyGeo = new THREE.SphereGeometry(220, 24, 16);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,

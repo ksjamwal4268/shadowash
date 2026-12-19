@@ -16,18 +16,22 @@ const rooms = new Map();
 let nextId = 1;
 
 const TASK_LOCATIONS = [
-  { name: 'North Exit Gate', x: 0, z: -44 },
-  { name: 'West Cave Shrine', x: -46, z: -28 },
-  { name: 'Castle Keep', x: 42, z: 0 },
-  { name: 'River Bridge', x: -28, z: 0 },
-  { name: 'Graveyard Obelisk', x: 0, z: 18 },
-  { name: 'Watchtower Base', x: -14, z: 26 },
-  { name: 'NW Granny House', x: -22, z: -24 },
-  { name: 'NE Granny House', x: 20, z: -28 },
-  { name: 'SW Granny House', x: -24, z: 24 },
-  { name: 'Killer Shack', x: 34, z: 30 },
-  { name: 'South Exit Gate', x: 0, z: 46 },
-  { name: 'Old Stone Well', x: -10, z: 10 },
+  { name: 'North Exit Gate', x: 0, z: -82 },
+  { name: 'South Exit Gate', x: 0, z: 82 },
+  { name: 'NW Granny House', x: -58, z: -56 },
+  { name: 'NE Granny Manor', x: 58, z: -58 },
+  { name: 'SW Killer Shack', x: -56, z: 56 },
+  { name: 'SE Killer Shack', x: 58, z: 56 },
+  { name: 'West Cave North', x: -76, z: -30 },
+  { name: 'West Cave South', x: -76, z: 20 },
+  { name: 'East Castle Keep', x: 76, z: 0 },
+  { name: 'North River Bridge', x: -44, z: -22 },
+  { name: 'South River Bridge', x: -44, z: 24 },
+  { name: 'Central Graveyard', x: 0, z: 0 },
+  { name: 'SW Watchtower', x: -26, z: 68 },
+  { name: 'NE Watchtower', x: 28, z: -68 },
+  { name: 'Windmill Ridge', x: 72, z: -44 },
+  { name: 'Old Ritual Well', x: -18, z: -36 },
 ];
 
 const TASK_TYPES = [

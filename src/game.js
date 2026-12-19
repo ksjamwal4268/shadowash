@@ -96,7 +96,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a0e16);
 scene.fog = new THREE.FogExp2(0x0a0e16, 0.030);
 
-const camera = new THREE.PerspectiveCamera(options.fov, window.innerWidth / window.innerHeight, 0.1, 165);
+const camera = new THREE.PerspectiveCamera(options.fov, window.innerWidth / window.innerHeight, 0.1, 245);
 camera.rotation.order = 'YXZ';
 
 const hemiLight = new THREE.HemisphereLight(0x8ea4c2, 0x161a22, 0.62);
@@ -486,7 +486,7 @@ function resetLocalPlayer() {
     moonRim.intensity = 0.80;
     playerAura.intensity = 11.5;
     playerAura.distance = 28.0;
-    player.pos.set(0, getArenaHeight(0, -42), -42);
+    player.pos.set(0, getArenaHeight(0, -76), -76);
     player.yaw = Math.PI;
     roleHintEl.textContent = '[Click] Strike · [E] Sabotage / Dash · [Q] Blackout · [V] TPP/FPP';
     if (mobActionBtn) mobActionBtn.querySelector('.ff-txt').textContent = 'STRIKE';
@@ -501,7 +501,7 @@ function resetLocalPlayer() {
     moonRim.intensity = 0.65;
     playerAura.intensity = 1.5;
     playerAura.distance = 6.5;
-    player.pos.set((Math.random() - 0.5) * 6, getArenaHeight(0, 44), 44);
+    player.pos.set((Math.random() - 0.5) * 12, getArenaHeight(0, 76), 76);
     player.yaw = 0;
     roleHintEl.textContent = '[Click] Lantern Bash · [E] Task · [F] Flash · [G] UV Ward · [V] TPP/FPP';
     if (mobActionBtn) mobActionBtn.querySelector('.ff-txt').textContent = 'BASH';
@@ -1110,9 +1110,9 @@ function stepPhysics(dt, now) {
     }
   }
 
-  // Arena perimeter (±64m)
-  player.pos.x = Math.max(-64, Math.min(64, player.pos.x));
-  player.pos.z = Math.max(-64, Math.min(64, player.pos.z));
+  // Arena perimeter (±94m)
+  player.pos.x = Math.max(-94, Math.min(94, player.pos.x));
+  player.pos.z = Math.max(-94, Math.min(94, player.pos.z));
 
   // Y + Terrain
   player.grounded = false;
@@ -1286,13 +1286,13 @@ function hasLineOfSight(from, to) {
 
   const camX = THREE.MathUtils.clamp(
     player.pos.x - camFwdX * camOffsetBack + camRightX * camOffsetRight + (Math.random() - 0.5) * player.hitShake,
-    -54,
-    54
+    -92,
+    92
   );
   const camZ = THREE.MathUtils.clamp(
     player.pos.z - camFwdZ * camOffsetBack + camRightZ * camOffsetRight,
-    -54,
-    54
+    -92,
+    92
   );
   const rawCamY = player.pos.y + player.eyeHeight + (player.tppMode ? 0.35 : 0) + bob + (Math.random() - 0.5) * player.hitShake;
   const camY = player.tppMode ? Math.max(getArenaHeight(camX, camZ) + 0.35, rawCamY) : rawCamY;
@@ -1613,7 +1613,7 @@ function drawMinimap() {
   const h = minimapCanvas.height;
   const cx = w / 2;
   const cy = h / 2;
-  const scale = 1.05; // 1m = 1.05px
+  const scale = 0.68; // fits ±94m realm cleanly inside radar
 
   minimapCtx.clearRect(0, 0, w, h);
   minimapCtx.save();
