@@ -325,18 +325,27 @@ export function buildCombinedArena(scene, quality = 'high') {
     addWallBox(hx - 1.85, hy + h / 2, hz + d / 2, 1.9, h, 0.4, woodMat);
     addWallBox(hx + 1.85, hy + h / 2, hz + d / 2, 1.9, h, 0.4, woodMat);
 
-    // Interior Wooden Table + Chair + Dim Candle
+    // Granny-style Interior: Table, Chair, Bloodstain Rug, Boarded Window Planks & Dim Candle
     const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 1.0), woodMat);
     tableTop.position.set(hx - 1.1, hy + 0.9, hz - 1.2);
     const tableLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.85, 6), woodMat);
     tableLeg.position.set(hx - 1.1, hy + 0.45, hz - 1.2);
     const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.5, 0.55), woodMat);
     chairSeat.position.set(hx - 1.1, hy + 0.28, hz - 0.35);
+    const bloodPool = new THREE.Mesh(
+      new THREE.CircleGeometry(0.75, 10),
+      new THREE.MeshBasicMaterial({ color: 0x3a0505, transparent: true, opacity: 0.72 })
+    );
+    bloodPool.rotation.x = -Math.PI / 2;
+    bloodPool.position.set(hx + 0.6, hy + 0.16, hz + 0.4);
+    const boardPlank = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 2.1), woodMat);
+    boardPlank.position.set(hx - w / 2 + 0.25, hy + 1.65, hz);
+    boardPlank.rotation.x = 0.22;
     const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.22, 6), new THREE.MeshBasicMaterial({ color: 0xffe0a8 }));
     candle.position.set(hx - 1.1, hy + 1.06, hz - 1.2);
-    const candleLight = new THREE.PointLight(0xffd296, 3.5, 7, 1.5);
+    const candleLight = new THREE.PointLight(0xffb870, 2.4, 6.5, 1.6);
     candleLight.position.set(hx - 1.1, hy + 1.25, hz - 1.2);
-    arenaGroup.add(tableTop, tableLeg, chairSeat, candle, candleLight);
+    arenaGroup.add(tableTop, tableLeg, chairSeat, bloodPool, boardPlank, candle, candleLight);
 
     // Broken / weathered slanted roof planks (gap lets moonlight in)
     const roofL = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, d + 0.5), rockMat);
@@ -408,22 +417,8 @@ export function buildCombinedArena(scene, quality = 'high') {
   wtRoof.rotation.y = Math.PI / 4;
   arenaGroup.add(wtDeck, wtRoof);
 
-  // 4e. Abandoned Campfire Rings & Wooden Crates/Barrels
-  const crateGeo = new THREE.BoxGeometry(1.1, 1.1, 1.1);
-  const crateCoords = [
-    [35, -3], [48, 4], [-20, -22], [24, 22], [-22, 22], [18, -26],
-  ];
-  crateCoords.forEach(([cx, cz], idx) => {
-    const cy = getArenaHeight(cx, cz);
-    const crate = new THREE.Mesh(crateGeo, woodMat);
-    crate.position.set(cx, cy + 0.55, cz);
-    crate.rotation.y = idx * 0.5;
-    arenaGroup.add(crate);
-    logColliders.push({ minX: cx - 0.55, maxX: cx + 0.55, minY: cy, maxY: cy + 1.1, minZ: cz - 0.55, maxZ: cz + 0.55 });
-  });
-
-  // Campfires with crossed charred logs & dying ember glow
-  const emberMat = new THREE.MeshBasicMaterial({ color: 0xffaa66 });
+  // 4e. Abandoned Campfire Rings (crates removed for clean horror atmosphere)
+  const emberMat = new THREE.MeshBasicMaterial({ color: 0xff8844 });
   const campLogGeo = new THREE.CylinderGeometry(0.08, 0.1, 1.2, 6);
   [[14, -18], [-12, -10]].forEach(([fx, fz]) => {
     const fy = getArenaHeight(fx, fz);
@@ -441,23 +436,23 @@ export function buildCombinedArena(scene, quality = 'high') {
     l2.rotation.set(-0.2, -0.6, Math.PI / 2);
     const ember = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 6), emberMat);
     ember.position.set(fx, fy + 0.16, fz);
-    const fireLight = new THREE.PointLight(0xffb070, 6.5, 12, 1.5);
+    const fireLight = new THREE.PointLight(0xff9955, 4.8, 10.5, 1.6);
     fireLight.position.set(fx, fy + 0.7, fz);
     arenaGroup.add(l1, l2, ember, fireLight);
   });
 
-  // 4f. Glowing Old Trail Lantern Posts (guiding landmarks along paths)
+  // 4f. Glowing Old Trail Lantern Posts (dim horror trail markers)
   const postGeo = new THREE.CylinderGeometry(0.08, 0.11, 3.2, 6);
   const lampGeo = new THREE.BoxGeometry(0.3, 0.38, 0.3);
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x222428, roughness: 0.5, metalness: 0.7 });
-  const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xffe4b8 });
+  const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd6a0 });
   [[-4, -28], [4, -10], [-14, 0], [16, 0], [4, 28]].forEach(([px, pz]) => {
     const py = getArenaHeight(px, pz);
     const post = new THREE.Mesh(postGeo, ironMat);
     post.position.set(px, py + 1.6, pz);
     const lamp = new THREE.Mesh(lampGeo, lampGlowMat);
     lamp.position.set(px, py + 3.2, pz);
-    const lLight = new THREE.PointLight(0xffe0b0, 5.5, 11, 1.5);
+    const lLight = new THREE.PointLight(0xffd090, 3.8, 9.5, 1.6);
     lLight.position.set(px, py + 3.2, pz);
     arenaGroup.add(post, lamp, lLight);
     trunkColliders.push({ x: px, z: pz, radius: 0.18, topY: py + 3.2 });
@@ -577,40 +572,102 @@ export function buildCombinedArena(scene, quality = 'high') {
   }
   arenaGroup.add(bladeHub);
 
-  // 4j. Abandoned Market Square: stall canopies + stone plaza (South-East: x = 34, z = 30)
-  const mkX = 34;
-  const mkZ = 30;
-  const mkY = getArenaHeight(mkX, mkZ);
-  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.6, 0.22, 12), rockMat);
-  plaza.position.set(mkX, mkY + 0.08, mkZ);
-  arenaGroup.add(plaza);
-  const clothMat = new THREE.MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.9, side: THREE.DoubleSide });
-  [[0, -4, 0.2], [4, 0, -0.4], [0, 4, 0.1], [-4, 0, 0.5]].forEach(([ox, oz, rot], i) => {
-    const sx = mkX + ox;
-    const sz = mkZ + oz;
-    const sy = getArenaHeight(sx, sz);
-    const stall = new THREE.Group();
-    stall.position.set(sx, sy, sz);
-    stall.rotation.y = rot;
-    // Four corner posts
-    [[-1.1, -0.9], [1.1, -0.9], [-1.1, 0.9], [1.1, 0.9]].forEach(([px, pz]) => {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.3, 6), woodMat);
-      post.position.set(px, 1.15, pz);
-      stall.add(post);
-    });
-    // Slanted canopy
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.08, 2.3), clothMat);
-    canopy.position.y = 2.4;
-    canopy.rotation.x = 0.14;
-    stall.add(canopy);
-    // Counter table
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 1.1), woodMat);
-    counter.position.set(0, 0.85, 0.25);
-    stall.add(counter);
-    arenaGroup.add(stall);
-    if (i % 2 === 0) {
-      logColliders.push({ minX: sx - 1.2, maxX: sx + 1.2, minY: sy, maxY: sy + 0.95, minZ: sz - 0.2, maxZ: sz + 0.75 });
-    }
+  // 4j. Dead by Daylight Killer Shack + Leaning Pallet (South-East: x = 34, z = 30)
+  const ksX = 34;
+  const ksZ = 30;
+  const ksY = getArenaHeight(ksX, ksZ);
+  const ksFloor = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.16, 7.0), woodMat);
+  ksFloor.position.set(ksX, ksY + 0.08, ksZ);
+  arenaGroup.add(ksFloor);
+  // Shack walls (2 doorways + 1 window vault)
+  addWallBox(ksX, ksY + 1.8, ksZ - 3.5, 7.2, 3.6, 0.35, woodMat); // North wall
+  addWallBox(ksX - 2.3, ksY + 1.8, ksZ + 3.5, 2.6, 3.6, 0.35, woodMat); // South doorway L
+  addWallBox(ksX + 2.3, ksY + 1.8, ksZ + 3.5, 2.6, 3.6, 0.35, woodMat); // South doorway R
+  addWallBox(ksX - 3.5, ksY + 1.8, ksZ - 2.2, 0.35, 3.6, 2.8, woodMat); // West doorway N
+  addWallBox(ksX - 3.5, ksY + 1.8, ksZ + 2.2, 0.35, 3.6, 2.8, woodMat); // West doorway S
+  // East window vault wall
+  addWallBox(ksX + 3.5, ksY + 0.55, ksZ, 0.35, 1.1, 7.0, woodMat);
+  addWallBox(ksX + 3.5, ksY + 3.0, ksZ, 0.35, 1.2, 7.0, woodMat);
+  addWallBox(ksX + 3.5, ksY + 1.8, ksZ - 2.3, 0.35, 1.4, 2.4, woodMat);
+  addWallBox(ksX + 3.5, ksY + 1.8, ksZ + 2.3, 0.35, 1.4, 2.4, woodMat);
+  // Shack slanted roof + creepy bloodstain + pallet outside
+  const ksRoof = new THREE.Mesh(new THREE.ConeGeometry(5.5, 2.0, 4), woodMat);
+  ksRoof.position.set(ksX, ksY + 4.5, ksZ);
+  ksRoof.rotation.y = Math.PI / 4;
+  const ksBlood = new THREE.Mesh(
+    new THREE.CircleGeometry(1.1, 10),
+    new THREE.MeshBasicMaterial({ color: 0x3a0505, transparent: true, opacity: 0.78 })
+  );
+  ksBlood.rotation.x = -Math.PI / 2;
+  ksBlood.position.set(ksX, ksY + 0.17, ksZ);
+  arenaGroup.add(ksRoof, ksBlood);
+
+  // Dead by Daylight Exit Gates (North & South edges)
+  const gateRedMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+  [[0, -52], [0, 52]].forEach(([gx, gz]) => {
+    const gy = getArenaHeight(gx, gz);
+    const pL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 5.4, 1.4), rockMat);
+    pL.position.set(gx - 3.6, gy + 2.7, gz);
+    const pR = new THREE.Mesh(new THREE.BoxGeometry(1.4, 5.4, 1.4), rockMat);
+    pR.position.set(gx + 3.6, gy + 2.7, gz);
+    const header = new THREE.Mesh(new THREE.BoxGeometry(8.8, 1.1, 1.5), ironMat);
+    header.position.set(gx, gy + 5.4, gz);
+    const gateBars = new THREE.Mesh(new THREE.BoxGeometry(5.8, 4.4, 0.18), ironMat);
+    gateBars.position.set(gx, gy + 2.2, gz);
+    const siren = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), gateRedMat);
+    siren.position.set(gx + 3.6, gy + 5.6, gz);
+    const sirenLight = new THREE.PointLight(0xff2222, 3.2, 9, 1.6);
+    sirenLight.position.set(gx + 3.6, gy + 5.6, gz);
+    arenaGroup.add(pL, pR, header, gateBars, siren, sirenLight);
+    logColliders.push({ minX: gx - 4.3, maxX: gx + 4.3, minY: gy, maxY: gy + 5.5, minZ: gz - 0.8, maxZ: gz + 0.8 });
+  });
+
+  // 4x Dead by Daylight Sacrificial Meat Hooks
+  const hookCoords = [[-14, -12], [14, 10], [-12, 34], [26, -14]];
+  hookCoords.forEach(([hx, hz]) => {
+    const hy = getArenaHeight(hx, hz);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 3.4, 6), ironMat);
+    mast.position.set(hx, hy + 1.7, hz);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 0.12), ironMat);
+    arm.position.set(hx + 0.45, hy + 3.3, hz);
+    const hookCurved = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.035, 6, 10, Math.PI * 1.4), ironMat);
+    hookCurved.position.set(hx + 0.9, hy + 2.95, hz);
+    const hookGlow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), gateRedMat);
+    hookGlow.position.set(hx + 0.9, hy + 3.3, hz);
+    const hookLight = new THREE.PointLight(0xff2222, 2.2, 7.5, 1.6);
+    hookLight.position.set(hx + 0.9, hy + 3.3, hz);
+    arenaGroup.add(mast, arm, hookCurved, hookGlow, hookLight);
+    trunkColliders.push({ x: hx, z: hz, radius: 0.25, topY: hy + 3.4 });
+  });
+
+  // 6x Dead by Daylight Loop Pallets (leaning upright pallets between stone pillars)
+  [[-8, -22, 0.2], [12, -8, -0.4], [-16, 16, 0.8], [16, 18, -0.3], [28, -4, 0.5], [-6, 36, 0.0]].forEach(([px, pz, rot]) => {
+    const py = getArenaHeight(px, pz);
+    const g = new THREE.Group();
+    g.position.set(px, py, pz);
+    g.rotation.y = rot;
+    const pilL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.1, 0.65), rockMat);
+    pilL.position.set(-1.35, 1.05, 0);
+    const pilR = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.1, 0.65), rockMat);
+    pilR.position.set(1.35, 1.05, 0);
+    const pallet = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.85, 0.14), woodMat);
+    pallet.position.set(-0.25, 0.95, 0);
+    pallet.rotation.z = -0.22;
+    g.add(pilL, pilR, pallet);
+    arenaGroup.add(g);
+    trunkColliders.push({ x: px - 1.35 * Math.cos(rot), z: pz + 1.35 * Math.sin(rot), radius: 0.45, topY: py + 2.1 });
+    trunkColliders.push({ x: px + 1.35 * Math.cos(rot), z: pz - 1.35 * Math.sin(rot), radius: 0.45, topY: py + 2.1 });
+  });
+
+  // 5x Granny Rusty Bear Traps along dark trails
+  [[-6, -16], [8, 6], [-18, 6], [18, -18], [4, 24]].forEach(([tx, tz]) => {
+    const ty = getArenaHeight(tx, tz);
+    const trapRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.045, 6, 12), ironMat);
+    trapRing.rotation.x = Math.PI / 2;
+    trapRing.position.set(tx, ty + 0.05, tz);
+    const trapPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 8), ironMat);
+    trapPlate.position.set(tx, ty + 0.04, tz);
+    arenaGroup.add(trapRing, trapPlate);
   });
 
   // 4k. Old Lake Dock: wooden pier + mooring posts (West lake edge: x = -36, z = 4)

@@ -93,22 +93,22 @@ const qualityTier = resolveQualityTier(options.quality, isTouchDevice);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: qualityTier !== 'low', powerPreference: 'high-performance' });
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0c111a);
-scene.fog = new THREE.FogExp2(0x0c111a, 0.024);
+scene.background = new THREE.Color(0x0a0e16);
+scene.fog = new THREE.FogExp2(0x0a0e16, 0.030);
 
 const camera = new THREE.PerspectiveCamera(options.fov, window.innerWidth / window.innerHeight, 0.1, 165);
 camera.rotation.order = 'YXZ';
 
-const hemiLight = new THREE.HemisphereLight(0x9cb2cf, 0x1d232e, 0.88);
+const hemiLight = new THREE.HemisphereLight(0x8ea4c2, 0x161a22, 0.62);
 scene.add(hemiLight);
 
 // Cold moonlit rim light for crisp tree & rock depth + shadows
-const moonRim = new THREE.DirectionalLight(0xd6e4ff, 0.95);
+const moonRim = new THREE.DirectionalLight(0xc8d8f2, 0.72);
 moonRim.position.set(35, 60, -40);
 scene.add(moonRim);
 
 // Seeker Flashlight (SpotLight attached to camera)
-const flashlight = new THREE.SpotLight(0xfff8ee, 54.0, 38.0, Math.PI / 6.0, 0.45, 1.2);
+const flashlight = new THREE.SpotLight(0xfff8ee, 44.0, 36.0, Math.PI / 6.0, 0.45, 1.25);
 const flashTarget = new THREE.Object3D();
 scene.add(flashlight);
 scene.add(flashTarget);
@@ -184,46 +184,65 @@ function createRemotePlayerMesh(role, name = '') {
   group.add(leftLeg, rightLeg);
 
   if (isShadow) {
-    // Creative Shadow: Jagged hunched silhouette + smoky shoulder spikes + long clawed arms + glowing eyes
-    const torso = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.25, 7), bodyMat);
-    torso.position.y = 1.25;
-    torso.rotation.x = 0.14;
-    const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), bodyMat);
-    head.position.set(0, 1.88, -0.06);
+    // Granny / DbD Stalker: Tattered hunched shawl, dorsal spines, rusty blood-tipped cleaver, pale eyes & DbD Red Stain
+    const torso = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.28, 7), bodyMat);
+    torso.position.y = 1.22;
+    torso.rotation.x = 0.22;
+    const shawl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.46, 0.55, 7), trimMat);
+    shawl.position.set(0, 1.56, 0.02);
+    shawl.rotation.x = 0.18;
+    const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.23, 0), bodyMat);
+    head.position.set(0, 1.84, -0.1);
 
-    // Smoky dorsal spines
+    // Jagged dorsal spines
     for (let s = 0; s < 3; s++) {
-      const spine = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.45, 5), trimMat);
-      spine.position.set(0, 1.45 + s * 0.18, 0.22);
-      spine.rotation.x = 0.75;
+      const spine = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.42, 5), trimMat);
+      spine.position.set(0, 1.42 + s * 0.16, 0.24);
+      spine.rotation.x = 0.8;
       group.add(spine);
     }
 
-    // Long clawed arms
-    const armGeo = new THREE.CylinderGeometry(0.06, 0.03, 0.95, 5);
+    // Left clawed arm + Right arm holding a rusty blood-stained Granny/Trapper cleaver
+    const armGeo = new THREE.CylinderGeometry(0.055, 0.03, 0.88, 5);
     const armL = new THREE.Mesh(armGeo, bodyMat);
-    armL.position.set(-0.36, 1.35, -0.18);
-    armL.rotation.set(0.65, 0, 0.2);
+    armL.position.set(-0.36, 1.32, -0.18);
+    armL.rotation.set(0.65, 0, 0.22);
     const armR = new THREE.Mesh(armGeo, bodyMat);
-    armR.position.set(0.36, 1.35, -0.18);
-    armR.rotation.set(0.65, 0, -0.2);
+    armR.position.set(0.36, 1.32, -0.22);
+    armR.rotation.set(0.85, 0, -0.15);
 
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const eL = new THREE.Mesh(new THREE.SphereGeometry(0.036, 6, 6), eyeMat);
-    eL.position.set(-0.08, 1.9, -0.26);
-    const eR = new THREE.Mesh(new THREE.SphereGeometry(0.036, 6, 6), eyeMat);
-    eR.position.set(0.08, 1.9, -0.26);
-    group.add(torso, head, armL, armR, eL, eR);
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x6b6f75, roughness: 0.35, metalness: 0.8 });
+    const cleaver = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.42, 0.16), bladeMat);
+    cleaver.position.set(0.4, 1.05, -0.56);
+    cleaver.rotation.x = 0.45;
+    const bloodTip = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.14, 0.16), new THREE.MeshBasicMaterial({ color: 0x8a0808 }));
+    bloodTip.position.set(0.4, 0.92, -0.62);
+    bloodTip.rotation.x = 0.45;
+
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xeaf6ff });
+    const eL = new THREE.Mesh(new THREE.SphereGeometry(0.034, 6, 6), eyeMat);
+    eL.position.set(-0.075, 1.86, -0.29);
+    const eR = new THREE.Mesh(new THREE.SphereGeometry(0.034, 6, 6), eyeMat);
+    eR.position.set(0.075, 1.86, -0.29);
+
+    // Dead by Daylight Red Stain (projects crimson glow in front of the killer)
+    const redStain = new THREE.PointLight(0xff1818, 3.2, 5.5, 1.6);
+    redStain.position.set(0, 0.75, -1.2);
+    group.add(torso, shawl, head, armL, armR, cleaver, bloodTip, eL, eR, redStain);
   } else {
-    // Creative Seeker: Cloaked Lantern Warden (trenchcoat + cape + wide hunter hat + shoulder pads + held 3D flashlight)
-    const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 1.05, 8), bodyMat);
+    // DbD Survivor / Lantern Warden: Jacket, utility belt, backpack, hunter hat, brass flashlight
+    const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.40, 1.02, 8), bodyMat);
     coat.position.y = 1.08;
-    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.06, 6, 10), trimMat);
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.33, 0.11, 8), new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.7 }));
+    belt.position.y = 0.96;
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.46, 0.2), new THREE.MeshStandardMaterial({ color: 0x333840, roughness: 0.85 }));
+    pack.position.set(0, 1.24, 0.28);
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.055, 6, 10), trimMat);
     scarf.rotation.x = Math.PI / 2;
     scarf.position.y = 1.56;
 
     // Shoulder pauldrons
-    const padGeo = new THREE.SphereGeometry(0.14, 6, 6);
+    const padGeo = new THREE.SphereGeometry(0.13, 6, 6);
     const padL = new THREE.Mesh(padGeo, trimMat);
     padL.position.set(-0.3, 1.48, 0);
     const padR = new THREE.Mesh(padGeo, trimMat);
@@ -232,12 +251,12 @@ function createRemotePlayerMesh(role, name = '') {
     // Head + Wide-brimmed Hunter Hat
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 8, 8), trimMat);
     head.position.y = 1.76;
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.04, 10), bodyMat);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.04, 10), bodyMat);
     brim.position.y = 1.88;
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.28, 8), bodyMat);
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.26, 8), bodyMat);
     crown.position.y = 2.02;
 
-    // Right Arm + 3D Flashlight Torch
+    // Right Arm + Brass Flashlight Torch
     const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.55, 6), bodyMat);
     armR.position.set(0.28, 1.32, -0.22);
     armR.rotation.x = Math.PI / 2.2;
@@ -247,7 +266,7 @@ function createRemotePlayerMesh(role, name = '') {
     const lens = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfff8dd }));
     lens.position.set(0.28, 1.32, -0.64);
 
-    group.add(coat, scarf, padL, padR, head, brim, crown, armR, torch, lens);
+    group.add(coat, belt, pack, scarf, padL, padR, head, brim, crown, armR, torch, lens);
   }
 
   // Never show floating username above the Shadow; only show Seekers' names
@@ -461,12 +480,12 @@ function resetLocalPlayer() {
   heatOverlay.style.opacity = '0';
 
   if (myRole === 'shadow') {
-    // Shadow gets clear night-vision across the map (Castle, River, Cave, Seekers)
-    scene.fog.density = 0.016;
-    hemiLight.intensity = 1.25;
-    moonRim.intensity = 1.05;
-    playerAura.intensity = 14.0;
-    playerAura.distance = 32.0;
+    // Shadow gets clear night-vision across the map (Killer Shack, Exit Gates, Hooks, Cave, Seekers)
+    scene.fog.density = 0.019;
+    hemiLight.intensity = 0.95;
+    moonRim.intensity = 0.80;
+    playerAura.intensity = 11.5;
+    playerAura.distance = 28.0;
     player.pos.set(0, getArenaHeight(0, -42), -42);
     player.yaw = Math.PI;
     roleHintEl.textContent = '[Click] Strike · [E] Sabotage / Dash · [Q] Blackout · [V] TPP/FPP';
@@ -476,12 +495,12 @@ function resetLocalPlayer() {
     if (mobGrenadeBtn) mobGrenadeBtn.classList.add('hidden');
     if (mobQBtn) mobQBtn.classList.remove('hidden');
   } else {
-    // Seekers rely on their Flashlight & UV Wards in the moonlit forest
-    scene.fog.density = 0.024;
-    hemiLight.intensity = 0.72;
-    moonRim.intensity = 0.88;
-    playerAura.intensity = 2.6;
-    playerAura.distance = 8.5;
+    // Seekers rely on their Flashlight & UV Wards in the tense DbD/Granny fog
+    scene.fog.density = 0.030;
+    hemiLight.intensity = 0.50;
+    moonRim.intensity = 0.65;
+    playerAura.intensity = 1.5;
+    playerAura.distance = 6.5;
     player.pos.set((Math.random() - 0.5) * 6, getArenaHeight(0, 44), 44);
     player.yaw = 0;
     roleHintEl.textContent = '[Click] Lantern Bash · [E] Task · [F] Flash · [G] UV Ward · [V] TPP/FPP';
@@ -1224,14 +1243,30 @@ function hasLineOfSight(from, to) {
   // Blackout flicker & Flashlight placement
   if (blackoutTimer > 0) blackoutTimer = Math.max(0, blackoutTimer - dt);
   const flashActive = !isShadow && player.flashlightOn && player.battery > 0 && (blackoutTimer <= 0 || Math.random() > 0.65);
-  flashlight.intensity = flashActive ? 54.0 : 0.0;
-  playerAura.intensity = isShadow ? 14.0 : 2.6;
+  flashlight.intensity = flashActive ? 44.0 : 0.0;
+  playerAura.intensity = isShadow ? 11.5 : 1.5;
+
+  // Dead by Daylight Terror Radius Heartbeat pulse when Shadow is near a Seeker
+  let terrorPulse = 0;
+  if (!isShadow) {
+    let minShadowDist = 999;
+    for (const [, rp] of remotePlayers) {
+      if (rp.role === 'shadow') {
+        minShadowDist = Math.min(minShadowDist, rp.group.position.distanceTo(player.pos));
+      }
+    }
+    if (minShadowDist < 15) {
+      const proximity = 1 - minShadowDist / 15;
+      const freq = 0.006 + proximity * 0.012;
+      terrorPulse = Math.max(0, Math.sin(now * freq)) * proximity * 0.34;
+    }
+  }
 
   // Fade overlays
   if (player.bloodIntensity > 0) {
     player.bloodIntensity = Math.max(0, player.bloodIntensity - dt * 0.45);
-    bloodOverlay.style.opacity = String(player.bloodIntensity.toFixed(2));
   }
+  bloodOverlay.style.opacity = String(Math.max(player.bloodIntensity, terrorPulse).toFixed(2));
   const hOp = parseFloat(heatOverlay.style.opacity || '0');
   if (hOp > 0) heatOverlay.style.opacity = String(Math.max(0, hOp - dt * 1.6).toFixed(2));
   if (player.hitShake > 0) player.hitShake = Math.max(0, player.hitShake - dt * 0.9);

@@ -40,40 +40,7 @@ export function createPhysicsWorld(scene, arena, qualityTier = 'high') {
     world.addBody(body);
   }
 
-  // Spawn interactive dynamic props (crates & barrels)
-  const propCount = qualityTier === 'low' ? 8 : 18;
-  const crateGeo = new THREE.BoxGeometry(0.95, 0.95, 0.95);
-  const crateMat = new THREE.MeshStandardMaterial({ color: 0x7a654e, roughness: 0.8, metalness: 0.1 });
-  const barrelGeo = new THREE.CylinderGeometry(0.38, 0.38, 1.05, 10);
-  const barrelMat = new THREE.MeshStandardMaterial({ color: 0x993322, roughness: 0.45, metalness: 0.55 });
-
-  for (let i = 0; i < propCount; i++) {
-    const angle = i * 2.39996;
-    const rad = 8 + (i % 6) * 7.5;
-    const px = Math.cos(angle) * rad;
-    const pz = Math.sin(angle) * rad;
-    const py = getArenaHeight(px, pz) + 0.65;
-
-    const isBarrel = i % 3 === 0;
-    const mesh = new THREE.Mesh(isBarrel ? barrelGeo : crateGeo, isBarrel ? barrelMat : crateMat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.position.set(px, py, pz);
-    scene.add(mesh);
-
-    const shape = isBarrel
-      ? new CANNON.Cylinder(0.38, 0.38, 1.05, 8)
-      : new CANNON.Box(new CANNON.Vec3(0.475, 0.475, 0.475));
-    const body = new CANNON.Body({
-      mass: isBarrel ? 14 : 18,
-      shape,
-      position: new CANNON.Vec3(px, py, pz),
-      linearDamping: 0.25,
-      angularDamping: 0.35,
-    });
-    world.addBody(body);
-    dynamicObjects.push({ mesh, body, radius: 0.55, isBarrel });
-  }
+  // Dynamic scattered crates/barrels removed for clean horror atmosphere
 
   function applyExplosionImpulse(origin, radius = 9, force = 26) {
     for (const obj of dynamicObjects) {

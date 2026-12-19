@@ -50,9 +50,9 @@ const HorrorGradeShader = {
       float noise = (rand(vUv + fract(uTime)) - 0.5) * uGrain;
       col += noise;
 
-      // Soft atmospheric vignette (preserves edge visibility)
-      float vig = smoothstep(0.98, 0.28, dist);
-      col *= mix(0.68, 1.0, vig);
+      // Soft atmospheric vignette (DbD / Granny horror mood)
+      float vig = smoothstep(0.96, 0.28, dist);
+      col *= mix(0.55, 1.0, vig);
 
       gl_FragColor = vec4(col, 1.0);
     }
@@ -83,7 +83,7 @@ export function setupGraphics(renderer, scene, camera, moonRim, tier, flashlight
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.dpr));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.38;
+  renderer.toneMappingExposure = 1.20;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   renderer.shadowMap.enabled = cfg.shadows;

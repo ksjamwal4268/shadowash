@@ -16,18 +16,18 @@ const rooms = new Map();
 let nextId = 1;
 
 const TASK_LOCATIONS = [
-  { name: 'North Clearing', x: 0, z: -42 },
-  { name: 'West Cave', x: -46, z: -28 },
+  { name: 'North Exit Gate', x: 0, z: -44 },
+  { name: 'West Cave Shrine', x: -46, z: -28 },
   { name: 'Castle Keep', x: 42, z: 0 },
   { name: 'River Bridge', x: -28, z: 0 },
   { name: 'Graveyard Obelisk', x: 0, z: 18 },
   { name: 'Watchtower Base', x: -14, z: 26 },
-  { name: 'NW Outpost', x: -22, z: -24 },
-  { name: 'NE Outpost', x: 20, z: -28 },
-  { name: 'SW Outpost', x: -24, z: 24 },
-  { name: 'SE Outpost', x: 22, z: 24 },
-  { name: 'Windmill Ridge', x: 30, z: 32 },
-  { name: 'East Forest', x: 34, z: -22 },
+  { name: 'NW Granny House', x: -22, z: -24 },
+  { name: 'NE Granny House', x: 20, z: -28 },
+  { name: 'SW Granny House', x: -24, z: 24 },
+  { name: 'Killer Shack', x: 34, z: 30 },
+  { name: 'South Exit Gate', x: 0, z: 46 },
+  { name: 'Old Stone Well', x: -10, z: 10 },
 ];
 
 const TASK_TYPES = [
