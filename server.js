@@ -15,6 +15,46 @@ const MIME = {
 const rooms = new Map();
 let nextId = 1;
 
+const TASK_LOCATIONS = [
+  { name: 'North Clearing', x: 0, z: -42 },
+  { name: 'West Cave', x: -46, z: -28 },
+  { name: 'Castle Keep', x: 42, z: 0 },
+  { name: 'River Bridge', x: -28, z: 0 },
+  { name: 'Graveyard Obelisk', x: 0, z: 18 },
+  { name: 'Watchtower Base', x: -14, z: 26 },
+  { name: 'NW Outpost', x: -22, z: -24 },
+  { name: 'NE Outpost', x: 20, z: -28 },
+  { name: 'SW Outpost', x: -24, z: 24 },
+  { name: 'SE Outpost', x: 22, z: 24 },
+  { name: 'Windmill Ridge', x: 30, z: 32 },
+  { name: 'East Forest', x: 34, z: -22 },
+];
+
+const TASK_TYPES = [
+  { type: 'calibrate', label: 'Power Calibration' },
+  { type: 'align', label: 'Signal Alignment' },
+  { type: 'purge', label: 'Coolant Purge' },
+  { type: 'decrypt', label: 'Data Decryption' },
+  { type: 'wires', label: 'Circuit Reroute' },
+  { type: 'upload', label: 'Emergency Upload' },
+];
+
+function generateRandomTasks(count = 8) {
+  const locs = [...TASK_LOCATIONS].sort(() => Math.random() - 0.5).slice(0, count);
+  return locs.map((loc, idx) => {
+    const t = TASK_TYPES[Math.floor(Math.random() * TASK_TYPES.length)];
+    return {
+      index: idx,
+      type: t.type,
+      label: t.label,
+      location: loc.name,
+      x: loc.x,
+      z: loc.z,
+      done: false,
+    };
+  });
+}
+
 function getPublicRoomsList() {
   const list = [];
   for (const [code, r] of rooms) {
@@ -96,8 +136,10 @@ wss.on('connection', (ws) => {
         isPublic,
         passcode,
         players: new Map(),
-        beacons: Array(10).fill(false),
+        tasks: generateRandomTasks(8),
         shadowHp: 100,
+        shadowLastBurnAt: 0,
+        shadowSabotageAt: 0,
         shadowKills: 0,
         roundEndAt: Date.now() + 300000,
         gameOver: false,
@@ -157,7 +199,7 @@ wss.on('connection', (ws) => {
           role,
           room: code,
           isPublic: room.isPublic,
-          beacons: room.beacons,
+          tasks: room.tasks,
           shadowHp: room.shadowHp,
           shadowKills: room.shadowKills,
           remainingSec: Math.max(0, Math.ceil((room.roundEndAt - Date.now()) / 1000)),
@@ -196,42 +238,52 @@ wss.on('connection', (ws) => {
         },
         id
       );
-    } else if (msg.type === 'beacon_on' && !room.gameOver && me.role === 'seeker') {
+    } else if (msg.type === 'task_complete' && !room.gameOver && me.role === 'seeker') {
       const idx = msg.index;
-      if (idx >= 0 && idx < 10 && !room.beacons[idx]) {
-        room.beacons[idx] = true;
-        broadcast(room, { type: 'beacon', index: idx, lit: true, by: me.name, beacons: room.beacons });
-        if (room.beacons.every(Boolean)) {
+      const task = room.tasks[idx];
+      if (task && !task.done) {
+        task.done = true;
+        broadcast(room, { type: 'task_update', index: idx, done: true, by: me.name, label: task.label, tasks: room.tasks });
+        if (room.tasks.every((t) => t.done)) {
           room.gameOver = true;
           broadcast(room, {
             type: 'gameover',
             winner: 'seekers',
-            reason: 'All 10 Light Beacons were lit!',
+            reason: 'All 8 Tactical Tasks were completed!',
           });
         }
       }
-    } else if (msg.type === 'beacon_off' && !room.gameOver && me.role === 'shadow') {
+    } else if (msg.type === 'task_sabotage' && !room.gameOver && me.role === 'shadow') {
+      const now = Date.now();
+      if (now - room.shadowSabotageAt < 5000) return;
       const idx = msg.index;
-      if (idx >= 0 && idx < 10 && room.beacons[idx]) {
-        room.beacons[idx] = false;
-        broadcast(room, { type: 'beacon', index: idx, lit: false, by: me.name, beacons: room.beacons });
+      const task = room.tasks[idx];
+      if (task && task.done) {
+        room.shadowSabotageAt = now;
+        task.done = false;
+        broadcast(room, { type: 'task_update', index: idx, done: false, by: me.name, label: task.label, tasks: room.tasks });
       }
-    } else if (msg.type === 'burn' && !room.gameOver) {
-      room.shadowHp = Math.max(0, room.shadowHp - (msg.amount || 6));
+    } else if ((msg.type === 'burn' || msg.type === 'ward_hit' || msg.type === 'bash_hit') && !room.gameOver && me.role === 'seeker') {
+      const cap = msg.type === 'ward_hit' ? 16 : msg.type === 'bash_hit' ? 8 : 4;
+      const dmg = Math.min(cap, Math.max(1, Number(msg.amount) || 2));
+      room.shadowHp = Math.max(0, room.shadowHp - dmg);
+      room.shadowLastBurnAt = Date.now();
       broadcast(room, { type: 'shadow_hp', hp: room.shadowHp });
       if (room.shadowHp <= 0) {
         room.gameOver = true;
         broadcast(room, {
           type: 'gameover',
           winner: 'seekers',
-          reason: 'The Shadow was burned away by the light!',
+          reason: msg.type === 'ward_hit'
+            ? 'The Shadow was banished by a UV Ward!'
+            : 'The Shadow was burned away by the light!',
         });
       }
     } else if (msg.type === 'strike' && !room.gameOver && me.role === 'shadow') {
       const target = room.players.get(msg.targetId);
       if (target && target.role === 'seeker' && target.hp > 0) {
-        // 4 hits to kill a Seeker (25 dmg per hit)
-        target.hp = Math.max(0, target.hp - 25);
+        // 3 hits to kill a Seeker (34 dmg per hit)
+        target.hp = Math.max(0, target.hp - 34);
         if (target.hp <= 0) {
           room.shadowKills += 1;
         }
@@ -262,8 +314,10 @@ wss.on('connection', (ws) => {
     } else if (msg.type === 'ability') {
       broadcast(room, { type: 'ability', id, name: msg.name, x: msg.x, y: msg.y, z: msg.z }, id);
     } else if (msg.type === 'restart') {
-      room.beacons = Array(10).fill(false);
+      room.tasks = generateRandomTasks(8);
       room.shadowHp = 100;
+      room.shadowLastBurnAt = 0;
+      room.shadowSabotageAt = 0;
       room.shadowKills = 0;
       room.roundEndAt = Date.now() + 300000;
       room.gameOver = false;
@@ -295,7 +349,7 @@ wss.on('connection', (ws) => {
 
       broadcast(room, {
         type: 'restart',
-        beacons: room.beacons,
+        tasks: room.tasks,
         shadowHp: room.shadowHp,
         shadowKills: 0,
         remainingSec: 300,
@@ -321,6 +375,11 @@ setInterval(() => {
     if (room.gameOver || room.players.size === 0) continue;
     const rem = Math.max(0, Math.ceil((room.roundEndAt - now) / 1000));
     broadcast(room, { type: 'timer', remainingSec: rem });
+    // Shadow Dark Regeneration: +2 HP/sec when out of light for 5s
+    if (room.shadowHp > 0 && room.shadowHp < 100 && now - room.shadowLastBurnAt >= 5000) {
+      room.shadowHp = Math.min(100, room.shadowHp + 2);
+      broadcast(room, { type: 'shadow_hp', hp: room.shadowHp, regen: true });
+    }
     if (rem <= 0) {
       room.gameOver = true;
       broadcast(room, {

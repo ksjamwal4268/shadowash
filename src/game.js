@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { buildCombinedArena, getArenaHeight } from './arena.js';
 import { sfx } from './audio.js';
+import { resolveQualityTier, setupGraphics } from './graphics.js';
+import { createPhysicsWorld } from './physics.js';
+import { createTaskManager } from './tasks.js';
 
 // --- DOM ---
 const canvas = document.getElementById('game-canvas');
@@ -53,6 +56,13 @@ const mobSprintBtn = document.getElementById('mob-sprint');
 const mobSlideBtn = document.getElementById('mob-slide');
 const mobSkillBtn = document.getElementById('mob-skill');
 const mobQBtn = document.getElementById('mob-q');
+const mobTaskBtn = document.getElementById('mob-task');
+const mobGrenadeBtn = document.getElementById('mob-grenade');
+const mobCamBtn = document.getElementById('mob-cam');
+const minimapCanvas = document.getElementById('minimap');
+const minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
+const hitmarkerEl = document.getElementById('hitmarker');
+const ammoBadgeEl = document.getElementById('ammo-badge');
 
 const settingsToggle = document.getElementById('settings-toggle');
 const settingsBody = document.getElementById('settings-body');
@@ -77,34 +87,23 @@ function saveOptions() {
   try { localStorage.setItem('shadowash_options', JSON.stringify(options)); } catch {}
 }
 
-/** Resolves 'auto' to a real tier: caps at 1x pixel ratio, halves on touch/low-RAM devices. */
-function effectiveQuality() {
-  if (options.quality !== 'auto') return options.quality;
-  const mem = navigator.deviceMemory || 4;
-  if (isTouchDevice || mem <= 2) return 'low';
-  return 'high';
-}
-const qualityTier = effectiveQuality();
+const qualityTier = resolveQualityTier(options.quality, isTouchDevice);
 
-// --- Renderer & Scene (Low-RAM 60 FPS) ---
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: qualityTier === 'high', powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityTier === 'high' ? 1.0 : 0.75));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+// --- Renderer & Scene (Quality-Scaled Graphics + Bloom + Shadows) ---
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: qualityTier !== 'low', powerPreference: 'high-performance' });
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x090b0f);
-scene.fog = new THREE.FogExp2(0x090b0f, 0.044);
+scene.fog = new THREE.FogExp2(0x090b0f, 0.036);
 
-const camera = new THREE.PerspectiveCamera(options.fov, window.innerWidth / window.innerHeight, 0.1, 145);
+const camera = new THREE.PerspectiveCamera(options.fov, window.innerWidth / window.innerHeight, 0.1, 165);
 camera.rotation.order = 'YXZ';
 
-const hemiLight = new THREE.HemisphereLight(0x7d8a9e, 0x121418, 0.45);
+const hemiLight = new THREE.HemisphereLight(0x7d8a9e, 0x121418, 0.52);
 scene.add(hemiLight);
 
-// Cold moonlit rim light for crisp tree & rock depth
-const moonRim = new THREE.DirectionalLight(0xb8c6dc, 0.32);
+// Cold moonlit rim light for crisp tree & rock depth + shadows
+const moonRim = new THREE.DirectionalLight(0xc2d2eb, 0.55);
 moonRim.position.set(35, 60, -40);
 scene.add(moonRim);
 
@@ -115,12 +114,16 @@ scene.add(flashlight);
 scene.add(flashTarget);
 flashlight.target = flashTarget;
 
+const gfx = setupGraphics(renderer, scene, camera, moonRim, qualityTier, flashlight);
+
 // Soft close-range night vision
 const playerAura = new THREE.PointLight(0xbcc8dc, 2.2, 6.5, 1.5);
 scene.add(playerAura);
 
-// --- Combined Compact Arena ---
+// --- Combined Compact Arena, 3D Physics & Random Tasks ---
 const arena = buildCombinedArena(scene, qualityTier);
+const physics = createPhysicsWorld(scene, arena, qualityTier);
+const taskMgr = createTaskManager(scene);
 
 // --- Multiplayer State ---
 let ws = null;
@@ -411,21 +414,23 @@ function formatClock(sec) {
 
 function updateBadges() {
   if (levelBadgeEl) levelBadgeEl.textContent = `ROOM: ${currentRoom} · ${myRole.toUpperCase()}`;
-  const litCount = arena.beacons.filter((b) => b.lit).length;
+  const nodes = taskMgr.getNodes();
+  const doneCount = nodes.filter((n) => n.done).length;
+  const totalCount = nodes.length || 8;
   if (statusBadgeEl) {
-    statusBadgeEl.textContent = `${formatClock(remainingSec)} · BEACONS: ${litCount}/10 · SHADOW HP: ${Math.round(shadowHp)}% · KILLS: ${shadowKills}/4`;
+    statusBadgeEl.textContent = `${formatClock(remainingSec)} · TASKS: ${doneCount}/${totalCount} · SHADOW HP: ${Math.round(shadowHp)}% · KILLS: ${shadowKills}/4`;
+  }
+  if (ammoBadgeEl) {
+    if (myRole === 'shadow') {
+      ammoBadgeEl.textContent = `SHADOW CLAWS · [${player.tppMode ? 'TPP' : 'FPP'}] · [Q] BLACKOUT`;
+    } else {
+      ammoBadgeEl.textContent = `UV WARDS: ${player.wards}/${player.maxWards} · [${player.tppMode ? 'TPP' : 'FPP'}]`;
+    }
   }
 }
 
-function applyBeaconState(beaconsArr) {
-  beaconsArr.forEach((isLit, i) => {
-    const b = arena.beacons[i];
-    if (!b) return;
-    b.lit = isLit;
-    b.coreMat.color.setHex(isLit ? 0xffffff : 0x555555);
-    b.coreMat.emissive.setHex(isLit ? 0xffffff : 0x111111);
-    b.light.intensity = isLit ? 32.0 : 0.0;
-  });
+function applyTaskState(tasksArr) {
+  taskMgr.syncTasks(tasksArr || []);
   updateBadges();
 }
 
@@ -445,6 +450,13 @@ function resetLocalPlayer() {
   player.blackoutCooldown = 10.0; // 10s initial delay before first Blackout
   player.strikeCooldown = 0;
   player.stillTimer = 0;
+  player.wards = 2;
+  player.maxWards = 2;
+  player.wardRechargeTimer = 0;
+  player.bashCooldown = 0;
+  player.lastHitAt = 0;
+  if (typeof player.tppMode !== 'boolean') player.tppMode = false;
+  taskMgr.closeModal();
   bloodOverlay.style.opacity = '0';
   heatOverlay.style.opacity = '0';
 
@@ -457,22 +469,26 @@ function resetLocalPlayer() {
     playerAura.distance = 28.0;
     player.pos.set(0, getArenaHeight(0, -42), -42);
     player.yaw = Math.PI;
-    roleHintEl.textContent = '[Click] Strike / Defuse Beacon · [E] Dash · [Q] Blackout';
+    roleHintEl.textContent = '[Click] Strike · [E] Sabotage / Dash · [Q] Blackout · [V] TPP/FPP';
     if (mobActionBtn) mobActionBtn.querySelector('.ff-txt').textContent = 'STRIKE';
     if (mobSkillBtn) mobSkillBtn.querySelector('.ff-txt').textContent = 'DASH';
+    if (mobTaskBtn) mobTaskBtn.classList.add('hidden');
+    if (mobGrenadeBtn) mobGrenadeBtn.classList.add('hidden');
     if (mobQBtn) mobQBtn.classList.remove('hidden');
   } else {
-    // Seekers rely on their Flashlight in the dark
-    scene.fog.density = 0.046;
-    hemiLight.intensity = 0.25;
-    moonRim.intensity = 0.2;
-    playerAura.intensity = 0.8;
-    playerAura.distance = 4.5;
+    // Seekers rely on their Flashlight & Pulse Carbine in the dark
+    scene.fog.density = 0.036;
+    hemiLight.intensity = 0.35;
+    moonRim.intensity = 0.45;
+    playerAura.intensity = 0.9;
+    playerAura.distance = 5.0;
     player.pos.set((Math.random() - 0.5) * 6, getArenaHeight(0, 44), 44);
     player.yaw = 0;
-    roleHintEl.textContent = `[F] Flashlight (${Math.round(player.battery)}%) · [Click] Light Beacon`;
-    if (mobActionBtn) mobActionBtn.querySelector('.ff-txt').textContent = 'BEACON';
+    roleHintEl.textContent = '[Click] Lantern Bash · [E] Task · [F] Flash · [G] UV Ward · [V] TPP/FPP';
+    if (mobActionBtn) mobActionBtn.querySelector('.ff-txt').textContent = 'BASH';
     if (mobSkillBtn) mobSkillBtn.querySelector('.ff-txt').textContent = 'FLASH';
+    if (mobTaskBtn) mobTaskBtn.classList.remove('hidden');
+    if (mobGrenadeBtn) mobGrenadeBtn.classList.remove('hidden');
     if (mobQBtn) mobQBtn.classList.add('hidden');
   }
   player.vel.set(0, 0, 0);
@@ -519,7 +535,7 @@ function setupSocketHandlers() {
       shadowHp = msg.shadowHp;
       shadowKills = msg.shadowKills || 0;
       remainingSec = typeof msg.remainingSec === 'number' ? msg.remainingSec : 300;
-      applyBeaconState(msg.beacons);
+      applyTaskState(msg.tasks);
       resetLocalPlayer();
 
       lobbyBox.classList.add('hidden');
@@ -536,8 +552,8 @@ function setupSocketHandlers() {
       }
       showNarration(
         myRole === 'shadow'
-          ? `Room ${currentRoom} — You are the SHADOW. Kill 4 Seekers or extinguish Beacons [E]!`
-          : `Room ${currentRoom} — You are a SEEKER. Shine [F] Flashlight on the Shadow or light 10 Beacons [E]!`,
+          ? `Room ${currentRoom} — You are the SHADOW. Hunt 4 Seekers or Sabotage Tasks [E]!`
+          : `Room ${currentRoom} — You are a SEEKER. Complete 8 Random Tasks [E] or eliminate the Shadow!`,
         5500
       );
     } else if (msg.type === 'player_join') {
@@ -565,19 +581,19 @@ function setupSocketHandlers() {
         rp.flashlightOn = msg.flashlight;
         rp.hp = msg.hp;
       }
-    } else if (msg.type === 'beacon') {
-      applyBeaconState(msg.beacons);
-      if (msg.lit) {
+    } else if (msg.type === 'task_update') {
+      applyTaskState(msg.tasks);
+      if (msg.done) {
         sfx.memory();
-        showNarration(`${msg.by || 'Seeker'} lit Beacon ${msg.index + 1}!`, 2400);
+        showNarration(`${msg.by || 'Seeker'} completed ${msg.label || 'Task'}!`, 2400);
       } else {
         sfx.fall();
-        showNarration(`The Shadow extinguished Beacon ${msg.index + 1}!`, 2600);
+        showNarration(`The Shadow sabotaged ${msg.label || 'a Task'}!`, 2600);
       }
     } else if (msg.type === 'shadow_hp') {
       shadowHp = msg.hp;
       updateBadges();
-      if (myRole === 'shadow') {
+      if (myRole === 'shadow' && !msg.regen) {
         heatOverlay.style.opacity = '0.82';
         sfx.burn(performance.now());
         showNarration(`BURNING IN THE LIGHT! (${Math.round(shadowHp)}/100 HP)`, 1600);
@@ -596,6 +612,7 @@ function setupSocketHandlers() {
       }
       if (msg.targetId === myId) {
         player.health = msg.hp;
+        player.lastHitAt = performance.now();
         player.bloodIntensity = 0.9;
         player.hitShake = 0.16;
         sfx.impact();
@@ -661,7 +678,7 @@ function setupSocketHandlers() {
           }
         }
       }
-      applyBeaconState(msg.beacons);
+      applyTaskState(msg.tasks);
       resetLocalPlayer();
       if (!isPlaying) {
         overlayTitle.textContent = 'NEW ROUND';
@@ -1164,12 +1181,26 @@ function hasLineOfSight(from, to) {
     } else {
       player.battery = Math.min(100, player.battery + 11.0 * dt);
     }
-    roleHintEl.textContent = `[F] Flashlight (${Math.round(player.battery)}%) · [Click] Light Beacon`;
+    roleHintEl.textContent = `[Click] Lantern Bash · [E] Task · [F] Flash (${Math.round(player.battery)}%) · [G] UV Ward · [V] TPP/FPP`;
     if (mobSkillBtn) {
       const sTxt = mobSkillBtn.querySelector('.ff-txt');
       if (sTxt) sTxt.textContent = `${Math.round(player.battery)}%`;
     }
+    // Recharge UV Ward orbs (1 every 12s, max 2)
+    if (player.wards < player.maxWards) {
+      player.wardRechargeTimer += dt;
+      if (player.wardRechargeTimer >= 12.0) {
+        player.wardRechargeTimer = 0;
+        player.wards++;
+        updateBadges();
+      }
+    }
+    // Seeker out-of-combat health regen (+1.5 HP/s after 7s)
+    if (player.health > 0 && player.health < 100 && now - player.lastHitAt >= 7000) {
+      player.health = Math.min(100, player.health + 1.5 * dt);
+    }
   }
+  if (player.bashCooldown > 0) player.bashCooldown = Math.max(0, player.bashCooldown - dt);
 
   if (!isShadow && player.flashlightOn && player.battery > 0 && blackoutTimer <= 0) {
     player.burnSendTimer += dt;
@@ -1211,45 +1242,122 @@ function hasLineOfSight(from, to) {
   const bob = player.grounded && speed > 1.5 ? Math.sin(now * 0.013) * 0.04 : 0;
   player.strafeRoll += (-moveX * 0.025 - player.strafeRoll) * Math.min(1, 10 * dt);
 
-  camera.position.set(
-    player.pos.x + (Math.random() - 0.5) * player.hitShake,
-    player.pos.y + player.eyeHeight + bob + (Math.random() - 0.5) * player.hitShake,
-    player.pos.z
+  const camOffsetBack = player.tppMode ? 3.2 : 0.0;
+  const camOffsetRight = player.tppMode ? 0.65 : 0.0;
+  const camFwdX = -Math.sin(player.yaw);
+  const camFwdZ = -Math.cos(player.yaw);
+  const camRightX = Math.cos(player.yaw);
+  const camRightZ = -Math.sin(player.yaw);
+
+  const camX = THREE.MathUtils.clamp(
+    player.pos.x - camFwdX * camOffsetBack + camRightX * camOffsetRight + (Math.random() - 0.5) * player.hitShake,
+    -54,
+    54
   );
+  const camZ = THREE.MathUtils.clamp(
+    player.pos.z - camFwdZ * camOffsetBack + camRightZ * camOffsetRight,
+    -54,
+    54
+  );
+  const rawCamY = player.pos.y + player.eyeHeight + (player.tppMode ? 0.35 : 0) + bob + (Math.random() - 0.5) * player.hitShake;
+  const camY = player.tppMode ? Math.max(getArenaHeight(camX, camZ) + 0.35, rawCamY) : rawCamY;
+  camera.position.set(camX, camY, camZ);
   camera.rotation.set(player.pitch, player.yaw, player.strafeRoll);
   playerAura.position.copy(camera.position);
 
   const lookFwd = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation);
   flashlight.position.copy(camera.position);
   flashTarget.position.copy(camera.position).addScaledVector(lookFwd, 8);
+  gfx.updateFlashlightBeam(flashActive, camera.position, lookFwd);
 }
 
-// --- Input & Actions ---
-function performPrimaryAction() {
-  if (!isPlaying) return;
+// --- Input & Tactical Actions ---
+function showHitmarker() {
+  if (!hitmarkerEl) return;
+  hitmarkerEl.classList.remove('hidden');
+  clearTimeout(showHitmarker._t);
+  showHitmarker._t = setTimeout(() => hitmarkerEl.classList.add('hidden'), 140);
+}
+
+function throwUvWard() {
+  if (!isPlaying || myRole !== 'seeker' || player.wards <= 0) return;
+  player.wards--;
+  updateBadges();
+  const dir = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation).normalize();
+  const origin = camera.position.clone().addScaledVector(dir, 0.8);
+  physics.spawnGrenade(origin, dir, (expPos) => {
+    sfx.memory();
+    spawnSonarRing(expPos.x, expPos.y, expPos.z);
+    for (const [, rp] of remotePlayers) {
+      if (rp.role === 'shadow' && rp.group.position.distanceTo(expPos) < 7.5) {
+        showHitmarker();
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'ward_hit', amount: 15 }));
+      }
+    }
+  });
+}
+
+function interactNearestTask() {
+  if (!isPlaying || taskMgr.isModalOpen()) return false;
+  const nodes = taskMgr.getNodes();
   if (myRole === 'seeker') {
-    for (const b of arena.beacons) {
-      if (!b.lit && player.pos.distanceTo(b.pos) < 3.8) {
-        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'beacon_on', index: b.index }));
-        return;
+    for (const n of nodes) {
+      if (!n.done && player.pos.distanceTo(n.pos) < 3.8) {
+        taskMgr.openTaskModal(n, (idx) => {
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'task_complete', index: idx }));
+        });
+        return true;
       }
     }
   } else if (myRole === 'shadow') {
-    for (const b of arena.beacons) {
-      if (b.lit && player.pos.distanceTo(b.pos) < 3.8) {
-        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'beacon_off', index: b.index }));
-        return;
+    for (const n of nodes) {
+      if (n.done && player.pos.distanceTo(n.pos) < 3.8) {
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'task_sabotage', index: n.index }));
+        return true;
       }
     }
+  }
+  return false;
+}
+
+function toggleCameraMode() {
+  player.tppMode = !player.tppMode;
+  if (mobCamBtn) mobCamBtn.textContent = player.tppMode ? 'FPP' : 'TPP';
+  updateBadges();
+}
+
+function performPrimaryAction() {
+  if (!isPlaying || taskMgr.isModalOpen()) return;
+  if (myRole === 'seeker') {
+    if (player.bashCooldown > 0) return;
+    player.bashCooldown = 1.1;
+    sfx.wallKick();
+    const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+    physics.pushNearbyProps(player.pos, fwd.clone().multiplyScalar(10));
+    for (const [, rp] of remotePlayers) {
+      if (rp.role === 'shadow' && rp.group.position.distanceTo(player.pos) < 3.0) {
+        showHitmarker();
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'bash_hit', amount: 6 }));
+        break;
+      }
+    }
+  } else if (myRole === 'shadow') {
+    let struck = false;
     if (player.strikeCooldown <= 0) {
-      player.strikeCooldown = 0.55;
-      sfx.jump();
       for (const [id, rp] of remotePlayers) {
-        if (rp.role === 'seeker' && rp.hp > 0 && rp.group.position.distanceTo(player.pos) < 4.2) {
-          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'strike', targetId: id, amount: 25 }));
+        if (rp.role === 'seeker' && rp.hp > 0 && rp.group.position.distanceTo(player.pos) < 3.6) {
+          player.strikeCooldown = 0.65;
+          sfx.jump();
+          showHitmarker();
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'strike', targetId: id, amount: 34 }));
+          struck = true;
           break;
         }
       }
+    }
+    if (!struck && !interactNearestTask() && player.strikeCooldown <= 0) {
+      player.strikeCooldown = 0.65;
+      sfx.jump();
     }
   }
 }
@@ -1352,7 +1460,10 @@ if (touchLookZone) {
 
 if (mobPauseBtn) mobPauseBtn.addEventListener('touchstart', (e) => { e.preventDefault(); exitToPause(); }, { passive: false });
 if (mobFullBtn) mobFullBtn.addEventListener('touchstart', (e) => { e.preventDefault(); toggleMobileFullscreen(); }, { passive: false });
+if (mobCamBtn) mobCamBtn.addEventListener('touchstart', (e) => { e.preventDefault(); toggleCameraMode(); }, { passive: false });
 if (mobActionBtn) mobActionBtn.addEventListener('touchstart', (e) => { e.preventDefault(); performPrimaryAction(); }, { passive: false });
+if (mobTaskBtn) mobTaskBtn.addEventListener('touchstart', (e) => { e.preventDefault(); interactNearestTask(); }, { passive: false });
+if (mobGrenadeBtn) mobGrenadeBtn.addEventListener('touchstart', (e) => { e.preventDefault(); throwUvWard(); }, { passive: false });
 if (mobJumpBtn) mobJumpBtn.addEventListener('touchstart', (e) => { e.preventDefault(); player.jumpBuffer = 0.14; }, { passive: false });
 if (mobSprintBtn) {
   mobSprintBtn.addEventListener('touchstart', (e) => {
@@ -1421,32 +1532,22 @@ window.addEventListener('keydown', (e) => {
     player.flashlightOn = !player.flashlightOn;
   }
 
+  if (e.code === 'KeyG' && myRole === 'seeker') {
+    throwUvWard();
+  }
+
+  if (e.code === 'KeyV') {
+    toggleCameraMode();
+  }
+
   if (e.code === 'KeyE') {
-    if (myRole === 'seeker') {
-      // Light nearby unlit Beacon
-      for (const b of arena.beacons) {
-        if (!b.lit && player.pos.distanceTo(b.pos) < 3.4) {
-          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'beacon_on', index: b.index }));
-          break;
-        }
-      }
-    } else if (myRole === 'shadow') {
-      // Extinguish nearby lit Beacon, otherwise Shadow-Dash
-      let extinguished = false;
-      for (const b of arena.beacons) {
-        if (b.lit && player.pos.distanceTo(b.pos) < 3.4) {
-          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'beacon_off', index: b.index }));
-          extinguished = true;
-          break;
-        }
-      }
-      if (!extinguished && player.dashCooldown <= 0) {
-        player.dashCooldown = 3.0;
-        const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-        player.vel.x = fwd.x * 18.0;
-        player.vel.z = fwd.z * 18.0;
-        sfx.wallKick();
-      }
+    const handledTask = interactNearestTask();
+    if (!handledTask && myRole === 'shadow' && player.dashCooldown <= 0) {
+      player.dashCooldown = 3.0;
+      const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+      player.vel.x = fwd.x * 18.0;
+      player.vel.z = fwd.z * 18.0;
+      sfx.wallKick();
     }
   }
 
@@ -1468,8 +1569,60 @@ window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  gfx.resize(window.innerWidth, window.innerHeight);
 });
+
+function drawMinimap() {
+  if (!minimapCtx || !minimapCanvas) return;
+  const w = minimapCanvas.width;
+  const h = minimapCanvas.height;
+  const cx = w / 2;
+  const cy = h / 2;
+  const scale = 1.05; // 1m = 1.05px
+
+  minimapCtx.clearRect(0, 0, w, h);
+  minimapCtx.save();
+  minimapCtx.beginPath();
+  minimapCtx.arc(cx, cy, cx - 2, 0, Math.PI * 2);
+  minimapCtx.clip();
+
+  // Radar rings
+  minimapCtx.strokeStyle = 'rgba(255,255,255,0.12)';
+  minimapCtx.lineWidth = 1;
+  minimapCtx.beginPath();
+  minimapCtx.arc(cx, cy, 32, 0, Math.PI * 2);
+  minimapCtx.arc(cx, cy, 60, 0, Math.PI * 2);
+  minimapCtx.stroke();
+
+  // Tasks relative to player
+  for (const n of taskMgr.getNodes()) {
+    const dx = (n.pos.x - player.pos.x) * scale;
+    const dz = (n.pos.z - player.pos.z) * scale;
+    const cos = Math.cos(player.yaw);
+    const sin = Math.sin(player.yaw);
+    const rx = dx * cos - dz * sin;
+    const rz = dx * sin + dz * cos;
+    minimapCtx.fillStyle = n.done ? '#22ee88' : '#ffaa22';
+    minimapCtx.beginPath();
+    minimapCtx.arc(cx + rx, cy + rz, 3.5, 0, Math.PI * 2);
+    minimapCtx.fill();
+  }
+
+  // Player heading cone
+  minimapCtx.fillStyle = 'rgba(0, 229, 255, 0.25)';
+  minimapCtx.beginPath();
+  minimapCtx.moveTo(cx, cy);
+  minimapCtx.arc(cx, cy, 24, -Math.PI / 2 - 0.45, -Math.PI / 2 + 0.45);
+  minimapCtx.closePath();
+  minimapCtx.fill();
+
+  // Player dot
+  minimapCtx.fillStyle = '#00e5ff';
+  minimapCtx.beginPath();
+  minimapCtx.arc(cx, cy, 4, 0, Math.PI * 2);
+  minimapCtx.fill();
+  minimapCtx.restore();
+}
 
 // --- 20Hz Network Sync ---
 setInterval(() => {
@@ -1508,9 +1661,12 @@ function animate(now) {
     }
   }
 
-  // Rotate beacons
-  for (const b of arena.beacons) {
-    b.core.rotation.y += dt * 1.4;
+  // Animate 3D Task Terminals, Water Ripples & Particle Atmosphere
+  taskMgr.update(dt);
+  gfx.update(dt, now * 0.001);
+  if (arena.waterNormalMap) {
+    arena.waterNormalMap.offset.y += dt * 0.06;
+    arena.waterNormalMap.offset.x += dt * 0.02;
   }
 
   // Windmill blades turn slowly in the wind
@@ -1555,9 +1711,12 @@ function animate(now) {
     const safeDt = Math.min(0.033, dt);
     stepPhysics(safeDt * 0.5, now);
     stepPhysics(safeDt * 0.5, now);
+    physics.pushNearbyProps(player.pos, player.vel);
+    physics.step(safeDt);
+    drawMinimap();
   }
 
-  renderer.render(scene, camera);
+  gfx.render();
 }
 
 requestAnimationFrame(animate);

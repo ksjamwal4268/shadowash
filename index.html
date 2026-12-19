@@ -9,7 +9,8 @@
     {
       "imports": {
         "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/",
+        "cannon-es": "https://unpkg.com/cannon-es@0.20.0/dist/cannon-es.js"
       }
     }
   </script>
@@ -24,9 +25,13 @@
   <!-- Minimal Multiplayer HUD -->
   <div id="hud" class="hidden">
     <div id="crosshair"><div class="dot"></div></div>
+    <div id="hitmarker" class="hidden">✕</div>
 
     <div id="level-badge">ROOM: ----- · SEEKER</div>
-    <div id="status-badge">05:00 · BEACONS: 0/10 · SHADOW HP: 100% · KILLS: 0/4</div>
+    <div id="status-badge">05:00 · TASKS: 0/8 · SHADOW HP: 100% · KILLS: 0/4</div>
+    <div id="ammo-badge">UV WARDS: 2/2 · [V] FPP</div>
+
+    <canvas id="minimap" width="136" height="136"></canvas>
 
     <div id="narration" class="hidden"></div>
 
@@ -43,13 +48,15 @@
       <span>[Shift] Sprint</span>
       <span>[Space] Jump</span>
       <span>[C] Slide</span>
-      <span id="role-hint">[F] Flashlight (100%) · [Click] Light Beacon</span>
+      <span>[V] TPP/FPP</span>
+      <span id="role-hint">[Click] Lantern Bash · [E] Task · [F] Flash · [G] UV Ward</span>
     </div>
 
     <!-- Mobile Touch Controls (auto-shown on touchscreens) -->
     <div id="mobile-controls" class="hidden">
       <button id="mob-pause" class="mob-pause-btn">II</button>
       <button id="mob-full" class="mob-full-btn">⛶</button>
+      <button id="mob-cam" class="mob-cam-btn">TPP</button>
       <div id="touch-look-zone"></div>
       <div id="joy-base">
         <div id="joy-knob"></div>
@@ -57,7 +64,15 @@
       <div id="mob-actions">
         <button id="mob-action" class="mob-btn ff-fire">
           <span class="ff-icon">⚔</span>
-          <span class="ff-txt">STRIKE</span>
+          <span class="ff-txt">BASH</span>
+        </button>
+        <button id="mob-task" class="mob-btn ff-task">
+          <span class="ff-icon">◈</span>
+          <span class="ff-txt">TASK</span>
+        </button>
+        <button id="mob-grenade" class="mob-btn ff-frag">
+          <span class="ff-icon">✦</span>
+          <span class="ff-txt">WARD</span>
         </button>
         <button id="mob-jump" class="mob-btn ff-jump">
           <span class="ff-icon">▲</span>
@@ -80,6 +95,20 @@
           <span class="ff-txt">DARK</span>
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- Among Us–Style Interactive Task Modal -->
+  <div id="task-modal" class="hidden">
+    <div class="task-card">
+      <div class="task-header">
+        <div>
+          <div id="task-location" class="task-loc">SECTOR</div>
+          <h2 id="task-title">TASK</h2>
+        </div>
+        <button id="task-close" class="link-btn" type="button">✕</button>
+      </div>
+      <div id="task-body"></div>
     </div>
   </div>
 
@@ -170,8 +199,10 @@
             <label for="opt-quality">Graphics Quality</label>
             <select id="opt-quality">
               <option value="auto">AUTO (detect)</option>
-              <option value="high">HIGH</option>
-              <option value="low">LOW (low-RAM / old phones)</option>
+              <option value="ultra">ULTRA (PC / Bloom + 2K Shadows)</option>
+              <option value="high">HIGH (Bloom + Shadows)</option>
+              <option value="medium">MEDIUM (Shadows, No Bloom)</option>
+              <option value="low">LOW (60 FPS / Budget Phones)</option>
             </select>
           </div>
           <div class="setting-row">
@@ -182,8 +213,8 @@
       </div>
 
       <div class="controls-hint">
-        <span><strong>SEEKER</strong> [F] Flashlight · [Click] Light 10 Beacons · Survive 5m</span>
-        <span><strong>SHADOW</strong> [Click] Strike &amp; Defuse Beacons · [E] Dash · [Q] Blackout</span>
+        <span><strong>SEEKER</strong> [Click] Lantern Bash · [E] Do 8 Random Tasks · [F] Flash · [G] UV Ward · [V] TPP/FPP</span>
+        <span><strong>SHADOW</strong> [Click] Strike · [E] Sabotage / Dash · [Q] Blackout · [V] TPP/FPP</span>
       </div>
     </div>
   </div>

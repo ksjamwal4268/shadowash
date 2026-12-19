@@ -84,9 +84,10 @@ export function buildCombinedArena(scene, quality = 'high') {
   const groundMat = new THREE.MeshStandardMaterial({
     map: groundMaps.map,
     normalMap: groundMaps.normalMap,
-    normalScale: new THREE.Vector2(1.2, 1.2),
+    normalScale: new THREE.Vector2(1.35, 1.35),
     color: 0x5c6066,
-    roughness: 0.9,
+    roughness: 0.76,
+    metalness: 0.08,
   });
   const barkMat = new THREE.MeshStandardMaterial({
     map: barkMaps.map,
@@ -193,12 +194,17 @@ export function buildCombinedArena(scene, quality = 'high') {
 
   // 3. WEST WING: Winding River, Moonlit Lake, Wooden Bridge & Walkable Rock Cave!
   const waterLevel = -0.22;
+  const waterNormalMap = groundMaps.normalMap.clone();
+  waterNormalMap.needsUpdate = true;
+  waterNormalMap.repeat.set(10, 28);
   const riverWaterMat = new THREE.MeshStandardMaterial({
-    color: 0x0b1016,
-    roughness: 0.05,
-    metalness: 0.86,
+    color: 0x09111a,
+    normalMap: waterNormalMap,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughness: 0.04,
+    metalness: 0.9,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.92,
   });
   const waterSheet = new THREE.Mesh(new THREE.PlaneGeometry(34, 134), riverWaterMat);
   waterSheet.rotation.x = -Math.PI / 2;
@@ -711,46 +717,25 @@ export function buildCombinedArena(scene, quality = 'high') {
     mistSprites.push({ sprite: sp, baseX: mx, speed: 0.25, phase: i });
   }
 
-  // 6. Ten Light Beacons spread across the whole map
-  const beaconCoords = [
-    [0, -42],    // 1. North Forest Clearing
-    [-46, -28],  // 2. Inside West Rock Cave
-    [42, 0],     // 3. Inside East Castle Keep
-    [-28, 0],    // 4. River Wooden Bridge
-    [0, 18],     // 5. Graveyard Obelisk
-    [-14, 26],   // 6. Watchtower Base
-    [-22, -24],  // 7. NW Abandoned House
-    [20, -28],   // 8. NE Abandoned House
-    [-24, 24],   // 9. SW Abandoned House
-    [22, 24],    // 10. SE Abandoned House
-  ];
-  const beacons = beaconCoords.map(([bx, bz], idx) => {
-    const by = getArenaHeight(bx, bz);
-    const group = new THREE.Group();
-    group.position.set(bx, by, bz);
-
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.9, 0.6, 8), rockMat);
-    base.position.y = 0.3;
-    const coreMat = new THREE.MeshStandardMaterial({ color: 0x555555, emissive: 0x111111, roughness: 0.3 });
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), coreMat);
-    core.position.y = 1.3;
-    const light = new THREE.PointLight(0xffffff, 0.0, 26.0, 1.3);
-    light.position.y = 1.9;
-
-    group.add(base, core, light);
-    arenaGroup.add(group);
-    return { index: idx, pos: new THREE.Vector3(bx, by, bz), core, coreMat, light, lit: false };
+  // Enable shadows across terrain, trees, rocks, and structures
+  arenaGroup.traverse((obj) => {
+    if (obj.isMesh && obj.material !== mistMat) {
+      obj.receiveShadow = true;
+      if (obj.geometry && obj.geometry.type !== 'PlaneGeometry') {
+        obj.castShadow = true;
+      }
+    }
   });
 
   return {
     arenaGroup,
     waterLevel,
+    waterNormalMap,
     trunkColliders,
     logColliders,
     grassUniforms,
     mistUniforms,
     mistSprites,
-    beacons,
     windmillBlades: bladeHub,
   };
 }
