@@ -43,6 +43,47 @@ const TASK_TYPES = [
   { type: 'upload', label: 'Emergency Upload' },
 ];
 
+const MAX_PLAYERS = 5;
+const ARENA_LIMIT = 94;
+const WARD_RECHARGE_MS = 11800; // client recharges one ward every 12s (200ms grace for latency)
+
+// Server-side validation so a modified client cannot land hits from anywhere
+const STRIKE_RANGE = 5.5;
+const STRIKE_COOLDOWN_MS = 600;
+const BURN_RANGE = 22;
+const BURN_INTERVAL_MS = 250;
+const BASH_RANGE = 5.0;
+const BASH_COOLDOWN_MS = 1000;
+const WARD_BLAST_RADIUS = 9.0;
+const WARD_MAX_THROW_DIST = 34.0;
+const TASK_REACH = 6.5;
+
+function getShadow(room) {
+  for (const p of room.players.values()) {
+    if (p.role === 'shadow') return p;
+  }
+  return null;
+}
+
+function dist2D(ax, az, bx, bz) {
+  return Math.hypot(ax - bx, az - bz);
+}
+
+function refreshWards(player, now) {
+  if (player.wards >= 2) {
+    player.wardRechargeAt = 0;
+    return;
+  }
+  if (!player.wardRechargeAt) {
+    player.wardRechargeAt = now + WARD_RECHARGE_MS;
+    return;
+  }
+  while (player.wards < 2 && now >= player.wardRechargeAt) {
+    player.wards++;
+    player.wardRechargeAt = player.wards < 2 ? player.wardRechargeAt + WARD_RECHARGE_MS : 0;
+  }
+}
+
 function generateRandomTasks(count = 8) {
   const locs = [...TASK_LOCATIONS].sort(() => Math.random() - 0.5).slice(0, count);
   return locs.map((loc, idx) => {
@@ -62,8 +103,8 @@ function generateRandomTasks(count = 8) {
 function getPublicRoomsList() {
   const list = [];
   for (const [code, r] of rooms) {
-    if (r.isPublic) {
-      list.push({ code, players: r.players.size, max: 5 });
+    if (r.isPublic && !r.gameOver) {
+      list.push({ code, players: r.players.size, max: MAX_PLAYERS });
     }
   }
   return list;
@@ -81,9 +122,10 @@ const server = http.createServer((req, res) => {
   }
 
   if (reqPath === '/') reqPath = '/index.html';
-  const filePath = path.join(__dirname, reqPath);
+  const rootDir = path.resolve(__dirname);
+  const filePath = path.resolve(rootDir, `.${reqPath}`);
 
-  if (!filePath.startsWith(__dirname)) {
+  if (filePath !== rootDir && !filePath.startsWith(rootDir + path.sep)) {
     res.writeHead(403);
     return res.end('Forbidden');
   }
@@ -124,15 +166,28 @@ wss.on('connection', (ws) => {
   const id = String(nextId++);
   let currentRoomCode = null;
 
-  ws.on('message', (raw) => {
+  function leaveCurrentRoom() {
+    if (!currentRoomCode) return;
+    const code = currentRoomCode;
+    currentRoomCode = null;
+    const room = rooms.get(code);
+    if (!room) return;
+    room.players.delete(id);
+    broadcast(room, { type: 'player_leave', id });
+    if (room.players.size === 0) rooms.delete(code);
+  }
+
+  function handleMessage(raw) {
     let msg;
     try {
       msg = JSON.parse(raw);
     } catch {
       return;
     }
+    if (!msg || typeof msg !== 'object') return;
 
     if (msg.type === 'create_room') {
+      leaveCurrentRoom();
       const code = makeRoomCode();
       const isPublic = !!msg.isPublic;
       const passcode = isPublic ? '' : String(msg.passcode || '').trim().slice(0, 16);
@@ -145,10 +200,11 @@ wss.on('connection', (ws) => {
         shadowLastBurnAt: 0,
         shadowSabotageAt: 0,
         shadowKills: 0,
+        lastStrikeAt: 0,
         roundEndAt: Date.now() + 300000,
         gameOver: false,
       });
-      joinRoom(code, msg.name, '');
+      joinRoom(code, msg.name);
       return;
     }
 
@@ -159,15 +215,20 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'join_error', message: `Room "${code}" not found.` }));
         return;
       }
+      if (room.gameOver) {
+        ws.send(JSON.stringify({ type: 'join_error', message: 'That round has ended. Create a new room to play again.' }));
+        return;
+      }
       if (!room.isPublic && room.passcode && room.passcode !== String(msg.passcode || '').trim()) {
         ws.send(JSON.stringify({ type: 'join_error', message: 'Wrong passcode for private room.' }));
         return;
       }
-      if (room.players.size >= 5) {
-        ws.send(JSON.stringify({ type: 'join_error', message: 'Room is full (5/5).' }));
+      if (room.players.size >= MAX_PLAYERS) {
+        ws.send(JSON.stringify({ type: 'join_error', message: `Room is full (${MAX_PLAYERS}/${MAX_PLAYERS}).` }));
         return;
       }
-      joinRoom(code, msg.name, msg.passcode);
+      leaveCurrentRoom();
+      joinRoom(code, msg.name);
       return;
     }
 
@@ -192,6 +253,10 @@ wss.on('connection', (ws) => {
         ducking: false,
         flashlight: role === 'seeker',
         hp: 100,
+        wards: 2,
+        wardRechargeAt: 0,
+        lastBurnAt: 0,
+        lastBashAt: 0,
       };
       room.players.set(id, playerObj);
 
@@ -221,10 +286,14 @@ wss.on('connection', (ws) => {
     if (!me) return;
 
     if (msg.type === 'state') {
-      me.x = msg.x;
-      me.y = msg.y;
-      me.z = msg.z;
-      me.yaw = msg.yaw;
+      const nx = Number(msg.x);
+      const ny = Number(msg.y);
+      const nz = Number(msg.z);
+      const nyaw = Number(msg.yaw);
+      if (Number.isFinite(nx)) me.x = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, nx));
+      if (Number.isFinite(ny)) me.y = Math.max(-10, Math.min(30, ny));
+      if (Number.isFinite(nz)) me.z = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, nz));
+      if (Number.isFinite(nyaw)) me.yaw = nyaw;
       me.ducking = !!msg.ducking;
       me.flashlight = !!msg.flashlight;
       broadcast(
@@ -243,9 +312,11 @@ wss.on('connection', (ws) => {
         id
       );
     } else if (msg.type === 'task_complete' && !room.gameOver && me.role === 'seeker') {
-      const idx = msg.index;
+      const idx = Number(msg.index);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= room.tasks.length) return;
       const task = room.tasks[idx];
       if (task && !task.done) {
+        if (dist2D(me.x, me.z, task.x, task.z) > TASK_REACH) return;
         task.done = true;
         broadcast(room, { type: 'task_update', index: idx, done: true, by: me.name, label: task.label, tasks: room.tasks });
         if (room.tasks.every((t) => t.done)) {
@@ -260,18 +331,47 @@ wss.on('connection', (ws) => {
     } else if (msg.type === 'task_sabotage' && !room.gameOver && me.role === 'shadow') {
       const now = Date.now();
       if (now - room.shadowSabotageAt < 5000) return;
-      const idx = msg.index;
+      const idx = Number(msg.index);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= room.tasks.length) return;
       const task = room.tasks[idx];
       if (task && task.done) {
+        if (dist2D(me.x, me.z, task.x, task.z) > TASK_REACH) return;
         room.shadowSabotageAt = now;
         task.done = false;
         broadcast(room, { type: 'task_update', index: idx, done: false, by: me.name, label: task.label, tasks: room.tasks });
       }
-    } else if ((msg.type === 'burn' || msg.type === 'ward_hit' || msg.type === 'bash_hit') && !room.gameOver && me.role === 'seeker') {
-      const cap = msg.type === 'ward_hit' ? 16 : msg.type === 'bash_hit' ? 8 : 4;
+    } else if ((msg.type === 'burn' || msg.type === 'ward_hit' || msg.type === 'bash_hit') && !room.gameOver && me.role === 'seeker' && me.hp > 0) {
+      const now = Date.now();
+      const shadow = getShadow(room);
+      if (!shadow) return;
+      let cap = 4;
+      if (msg.type === 'ward_hit') {
+        refreshWards(me, now);
+        if (me.wards <= 0) return;
+        const ex = Number(msg.x);
+        const ez = Number(msg.z);
+        const hasExplosion = Number.isFinite(ex) && Number.isFinite(ez);
+        if (hasExplosion && dist2D(me.x, me.z, ex, ez) > WARD_MAX_THROW_DIST) return;
+        const blastX = hasExplosion ? ex : me.x;
+        const blastZ = hasExplosion ? ez : me.z;
+        if (dist2D(shadow.x, shadow.z, blastX, blastZ) > WARD_BLAST_RADIUS) return;
+        me.wards--;
+        if (me.wards < 2 && !me.wardRechargeAt) me.wardRechargeAt = now + WARD_RECHARGE_MS;
+        cap = 16;
+      } else if (msg.type === 'bash_hit') {
+        if (now - (me.lastBashAt || 0) < BASH_COOLDOWN_MS) return;
+        if (dist2D(me.x, me.z, shadow.x, shadow.z) > BASH_RANGE) return;
+        me.lastBashAt = now;
+        cap = 8;
+      } else {
+        if (now - (me.lastBurnAt || 0) < BURN_INTERVAL_MS) return;
+        if (dist2D(me.x, me.z, shadow.x, shadow.z) > BURN_RANGE) return;
+        me.lastBurnAt = now;
+        cap = 4;
+      }
       const dmg = Math.min(cap, Math.max(1, Number(msg.amount) || 2));
       room.shadowHp = Math.max(0, room.shadowHp - dmg);
-      room.shadowLastBurnAt = Date.now();
+      room.shadowLastBurnAt = now;
       broadcast(room, { type: 'shadow_hp', hp: room.shadowHp });
       if (room.shadowHp <= 0) {
         room.gameOver = true;
@@ -284,8 +384,12 @@ wss.on('connection', (ws) => {
         });
       }
     } else if (msg.type === 'strike' && !room.gameOver && me.role === 'shadow') {
+      const now = Date.now();
+      if (now - (room.lastStrikeAt || 0) < STRIKE_COOLDOWN_MS) return;
       const target = room.players.get(msg.targetId);
       if (target && target.role === 'seeker' && target.hp > 0) {
+        if (dist2D(me.x, me.z, target.x, target.z) > STRIKE_RANGE) return;
+        room.lastStrikeAt = now;
         // 3 hits to kill a Seeker (34 dmg per hit)
         target.hp = Math.max(0, target.hp - 34);
         if (target.hp <= 0) {
@@ -318,11 +422,13 @@ wss.on('connection', (ws) => {
     } else if (msg.type === 'ability') {
       broadcast(room, { type: 'ability', id, name: msg.name, x: msg.x, y: msg.y, z: msg.z }, id);
     } else if (msg.type === 'restart') {
+      if (!room.gameOver) return;
       room.tasks = generateRandomTasks(8);
       room.shadowHp = 100;
       room.shadowLastBurnAt = 0;
       room.shadowSabotageAt = 0;
       room.shadowKills = 0;
+      room.lastStrikeAt = 0;
       room.roundEndAt = Date.now() + 300000;
       room.gameOver = false;
 
@@ -334,6 +440,10 @@ wss.on('connection', (ws) => {
 
       for (const p of allPlayers) {
         p.hp = 100;
+        p.wards = 2;
+        p.wardRechargeAt = 0;
+        p.lastBurnAt = 0;
+        p.lastBashAt = 0;
         p.role = newShadow && p.id === newShadow.id ? 'shadow' : 'seeker';
         p.flashlight = p.role === 'seeker';
         const sp = p.role === 'shadow' ? { x: 0, y: 0.2, z: -42 } : { x: 0, y: 0.2, z: 44 };
@@ -360,15 +470,18 @@ wss.on('connection', (ws) => {
         players: rolesPayload,
       });
     }
+  }
+
+  ws.on('message', (raw) => {
+    try {
+      handleMessage(raw);
+    } catch (err) {
+      console.error('Message handler error:', err);
+    }
   });
 
   ws.on('close', () => {
-    if (!currentRoomCode) return;
-    const room = rooms.get(currentRoomCode);
-    if (!room) return;
-    room.players.delete(id);
-    broadcast(room, { type: 'player_leave', id });
-    if (room.players.size === 0) rooms.delete(currentRoomCode);
+    leaveCurrentRoom();
   });
 });
 
