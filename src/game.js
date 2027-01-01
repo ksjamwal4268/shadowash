@@ -456,8 +456,6 @@ function applyTaskState(tasksArr) {
 function resetLocalPlayer() {
   matchOver = false;
   blackoutTimer = 0;
-  shadowHp = 100;
-  shadowKills = 0;
   player.health = 100;
   player.stamina = 100;
   player.exhausted = false;
@@ -677,6 +675,8 @@ function setupSocketHandlers() {
       overlay.classList.remove('hidden');
     } else if (msg.type === 'restart') {
       remainingSec = msg.remainingSec || 300;
+      shadowHp = typeof msg.shadowHp === 'number' ? msg.shadowHp : 100;
+      shadowKills = msg.shadowKills || 0;
       if (Array.isArray(msg.players)) {
         // Update local & remote roles + rebuild remote character meshes for new Shadow!
         for (const p of msg.players) {
@@ -1016,7 +1016,8 @@ function stepPhysics(dt, now) {
       }
       if (!kicked) {
         // Wall-kick off any collider that's tall enough to feel like a wall.
-        const kickBox = getPlayerBox(player.pos, height);
+        const kickHeight = player.ducking ? DUCK_HEIGHT : STAND_HEIGHT;
+        const kickBox = getPlayerBox(player.pos, kickHeight);
         for (const c of arena.logColliders) {
           const isWall = c.maxY - c.minY >= 1.4;
           if (isWall && overlaps(kickBox, c)) {
@@ -1259,6 +1260,7 @@ function hasLineOfSight(from, to) {
       const proximity = 1 - minShadowDist / 15;
       const freq = 0.006 + proximity * 0.012;
       terrorPulse = Math.max(0, Math.sin(now * freq)) * proximity * 0.34;
+      sfx.heartbeat(now);
     }
   }
 
@@ -1326,7 +1328,15 @@ function throwUvWard() {
     for (const [, rp] of remotePlayers) {
       if (rp.role === 'shadow' && rp.group.position.distanceTo(expPos) < 7.5) {
         showHitmarker();
-        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'ward_hit', amount: 15 }));
+        if (ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({
+            type: 'ward_hit',
+            amount: 15,
+            x: +expPos.x.toFixed(2),
+            y: +expPos.y.toFixed(2),
+            z: +expPos.z.toFixed(2),
+          }));
+        }
       }
     }
   });
